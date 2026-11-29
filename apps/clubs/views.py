@@ -38,10 +38,15 @@ def organization_people_for(organization):
             club_memberships__club__organization=organization,
             club_memberships__club__is_active=True,
             club_memberships__is_active=True,
+            club_memberships__role__in=('instructor', 'assistant'),
+        )
+        | Q(
+            club_memberships__club__organization=organization,
+            club_memberships__role='manager',
         )
         | Q(
             organization_memberships__organization=organization,
-            organization_memberships__is_active=True,
+            organization_memberships__role='manager',
         )
     ).distinct()
 

@@ -257,7 +257,7 @@ class OrganizationMembershipTests(TestCase):
         detail = self.client.get(reverse("clubs:access_management"), {"scope_org": self.organization_a.pk})
         self.assertSetEqual(
             set(detail.context["organization_manager_candidates"].values_list("pk", flat=True)),
-            {manager.pk},
+            {manager.pk, former_manager.pk},
         )
 
         response = self.client.post(
@@ -379,6 +379,13 @@ class OrganizationMembershipTests(TestCase):
         membership.refresh_from_db()
         self.assertFalse(membership.is_active)
         self.assertFalse(accounts_managed_clubs_for(manager_user).filter(pk=branch.pk).exists())
+        access_page = self.client.get(
+            reverse("clubs:access_management"), {"scope_org": self.organization_a.pk}
+        )
+        self.assertIn(
+            manager_user.pk,
+            set(access_page.context["branch_manager_candidates"].values_list("pk", flat=True)),
+        )
 
     def test_can_revoke_last_active_organization_manager(self):
         platform_owner = User.objects.create_user(
