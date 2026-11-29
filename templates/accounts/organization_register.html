@@ -10,7 +10,7 @@
       <p>با ثبت‌نام، حساب شما مدیر مجموعه‌ای می‌شود که اینجا می‌سازید.</p>
     </div>
     {% for error in errors %}<div class="alert-glass-danger" role="alert">{{ error }}</div>{% endfor %}
-    <form method="post" novalidate>
+    <form method="post" novalidate class="organization-register-form">
       {% csrf_token %}
       <div class="login-input-group"><input class="input-glass" name="first_name" placeholder="نام" value="{{ form_data.first_name|default:'' }}" required></div>
       <div class="login-input-group"><input class="input-glass" name="last_name" placeholder="نام خانوادگی" value="{{ form_data.last_name|default:'' }}" required></div>
@@ -20,7 +20,13 @@
       <div class="login-input-group"><input class="input-glass" type="password" name="password_confirm" autocomplete="new-password" placeholder="تکرار گذرواژه" required></div>
       <button type="submit" class="login-submit btn-primary-gradient"><span class="btn-text">ساخت حساب و مجموعه</span><i class="bi bi-arrow-left"></i></button>
     </form>
-    <p>قبلاً حساب دارید؟ <a href="{% url 'accounts:login' %}">وارد شوید</a></p>
+    <p class="organization-register-login">قبلاً حساب دارید؟ <a href="{% url 'accounts:login' %}">وارد شوید</a></p>
   </div>
 </div>
+{% endblock %}
+{% block extra_css %}
+<style>
+  .organization-register-form .login-submit { margin-bottom: 18px; }
+  .organization-register-login { margin: 8px 0 0; text-align: center; line-height: 1.8; }
+</style>
 {% endblock %}

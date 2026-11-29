@@ -270,6 +270,17 @@ class OrganizationRegistrationTests(TestCase):
         self.assertFalse(Organization.objects.filter(name='مجموعه تکراری').exists())
         self.assertFalse(response.wsgi_request.user.is_authenticated)
 
+    def test_new_organization_is_shown_in_dashboard_and_notice_does_not_leak_to_login(self):
+        response = self.client.post(reverse('accounts:organization_register'), {
+            'first_name': 'ندا', 'last_name': 'آزادی', 'phone': '09129999994',
+            'organization_name': 'آکادمی آفتاب', 'password': 'secure-pass-123',
+            'password_confirm': 'secure-pass-123',
+        }, follow=True)
+        self.assertContains(response, 'به مجموعهٔ <span>آکادمی آفتاب</span> خوش آمدید')
+        self.client.get(reverse('accounts:logout'))
+        response = self.client.get(reverse('accounts:login'))
+        self.assertNotContains(response, 'مجموعهٔ «آکادمی آفتاب» ساخته شد')
+
     def test_registration_requires_matching_strong_enough_passwords(self):
         response = self.client.post(reverse('accounts:organization_register'), {
             'first_name': 'ندا', 'last_name': 'آزادی', 'phone': '09129999993',

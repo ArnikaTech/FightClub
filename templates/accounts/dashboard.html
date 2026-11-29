@@ -79,8 +79,8 @@
             <div class="welcome-text">{{ user.get_short_name }} عزیز، خوش آمدید</div>
             <div class="welcome-sub">مدیر کل مجموعه ورزشی</div>
             {% elif has_club_management %}
-            <div class="welcome-text">{{ user.get_short_name }} عزیز، به باشگاه <span>ستاره‌ها</span> خوش آمدید</div>
-            <div class="welcome-sub">هاپکیدو</div>
+            <div class="welcome-text">{{ user.get_short_name }} عزیز، به مجموعهٔ <span>{{ organization_name|default:site_settings.gym_name }}</span> خوش آمدید</div>
+            <div class="welcome-sub">مدیر مجموعه</div>
             {% elif user.is_instructor %}
             <div class="welcome-text">{{ user.get_short_name }} عزیز، خوش آمدید</div>
             <div class="welcome-sub">مربی باشگاه</div>

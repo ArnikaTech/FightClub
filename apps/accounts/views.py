@@ -3,6 +3,7 @@ from django.views.generic import TemplateView, ListView, DetailView, View
 from django.contrib.auth import login, logout, authenticate, update_session_auth_hash
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib import messages
+from django.contrib.messages import get_messages
 from django.urls import reverse
 from django.db import models, transaction
 from django.utils.text import slugify
@@ -109,7 +110,6 @@ class OrganizationRegistrationView(View):
             organization = Organization.objects.create(name=organization_name, slug=slug)
             OrganizationMembership.objects.create(user=user, organization=organization, role='manager')
         login(request, user)
-        messages.success(request, f'مجموعهٔ «{organization.name}» ساخته شد؛ خوش آمدید.')
         return redirect('accounts:dashboard')
 
 
@@ -264,10 +264,13 @@ class DashboardView(LoginRequiredMixin, TemplateView):
 
 class LogoutView(View):
     def get(self, request):
+        # Do not carry an unrendered success notice from a previous session to login.
+        list(get_messages(request))
         logout(request)
         return redirect('accounts:landing')
     
     def post(self, request):
+        list(get_messages(request))
         logout(request)
         return redirect('accounts:landing')
 

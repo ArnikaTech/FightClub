@@ -1,3 +1,5 @@
+from copy import copy
+
 from apps.accounts.models import Message
 from apps.students.models import Student
 from .models import SiteSetting
@@ -5,6 +7,17 @@ import jdatetime
 
 def site_settings(request):
     settings = SiteSetting.get_settings()
+    organization_name = None
+    if request.user.is_authenticated and not request.user.is_super_manager:
+        from apps.clubs.models import OrganizationMembership
+        membership = OrganizationMembership.objects.filter(
+            user=request.user, is_active=True, role='manager', organization__is_active=True
+        ).select_related('organization').order_by('joined_at', 'pk').first()
+        if membership:
+            organization_name = membership.organization.name
+            # SiteSetting is platform-wide; use a per-request copy for tenant branding.
+            settings = copy(settings)
+            settings.gym_name = organization_name
     
     unread_count = 0
     critical_count = 0
@@ -61,6 +74,7 @@ def site_settings(request):
 
     return {
         'site_settings': settings,
+        'organization_name': organization_name,
         'platform_organizations': organizations,
         'active_organization': selected_organization,
         'has_club_management': has_club_management,
