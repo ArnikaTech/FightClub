@@ -1,6 +1,8 @@
 from copy import copy
 
 from apps.accounts.models import Message
+from django.db.models import F, Q
+
 from apps.students.models import Student
 from .models import SiteSetting
 import jdatetime
@@ -38,18 +40,36 @@ def site_settings(request):
     expired_insurance = 0
     
     if request.user.is_authenticated:
-        # پیام‌های خوانده نشده
         unread_count = Message.objects.filter(receiver=request.user, is_read=False).count()
-        
-        # هنرجویان
-        students = Student.objects.filter(is_active=True)
+        students = Student.objects.none()
         active_organization_id = getattr(request, 'active_organization_id', None)
-        if active_organization_id and request.user.is_super_manager:
-            from django.db.models import Q
-            students = students.filter(
-                Q(club__organization_id=active_organization_id)
-                | Q(club_memberships__club__organization_id=active_organization_id, club_memberships__is_active=True)
-            ).distinct()
+        if request.user.is_super_manager:
+            students = Student.objects.filter(is_active=True)
+            if active_organization_id:
+                students = students.filter(
+                    Q(club__organization_id=active_organization_id)
+                    | Q(
+                        club_memberships__club__organization_id=active_organization_id,
+                        club_memberships__is_active=True,
+                        club__organization_id=F('club_memberships__club__organization_id'),
+                    )
+                ).distinct()
+        else:
+            from apps.clubs.access import managed_clubs_for, teaching_clubs_for
+            from apps.clubs.access import can_manage_clubs as user_can_manage_clubs
+
+            if user_can_manage_clubs(request.user) or request.user.is_instructor:
+                clubs = (managed_clubs_for(request.user) | teaching_clubs_for(request.user)).distinct()
+                students = Student.objects.filter(is_active=True).filter(
+                    Q(club__in=clubs)
+                    | Q(
+                        club_memberships__club__in=clubs,
+                        club_memberships__is_active=True,
+                        club__organization_id=F('club_memberships__club__organization_id'),
+                    )
+                ).distinct()
+            else:
+                students = Student.objects.filter(is_active=True, user=request.user)
         today = jdatetime.date.today()
         
         for s in students:

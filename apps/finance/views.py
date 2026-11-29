@@ -2,7 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.views.generic import ListView, TemplateView, View
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib import messages
-from django.db.models import Sum
+from django.db.models import F, Q, Sum
 
 import jdatetime
 from .models import Payment, Expense, FeeDue
@@ -13,23 +13,28 @@ from apps.finance.models import Payment
 
 
 def managed_students_for(user):
-    if user.is_super_manager:
-        clubs = managed_clubs_for(user)
-        if getattr(user, 'active_organization_id', None):
-            return Student.objects.filter(club__in=clubs).distinct()
+    if user.is_super_manager and not getattr(user, 'active_organization_id', None):
         return Student.objects.all()
-    if managed_clubs_for(user).exists():
-        return Student.objects.filter(club__in=managed_clubs_for(user)).distinct()
-    return Student.objects.none()
+    clubs = managed_clubs_for(user)
+    if not user.is_super_manager and not clubs.exists():
+        return Student.objects.none()
+    return Student.objects.filter(
+        Q(club__in=clubs)
+        | Q(
+            club_memberships__club__in=clubs,
+            club_memberships__is_active=True,
+            club__organization_id=F('club_memberships__club__organization_id'),
+        )
+    ).distinct()
 
 
 def visible_payments_for(user):
     if user.is_super_manager:
         if getattr(user, 'active_organization_id', None):
-            return Payment.objects.filter(student__club__in=managed_clubs_for(user)).distinct()
+            return Payment.objects.filter(student__in=managed_students_for(user)).distinct()
         return Payment.objects.all()
     if managed_clubs_for(user).exists():
-        return Payment.objects.filter(student__club__in=managed_clubs_for(user)).distinct()
+        return Payment.objects.filter(student__in=managed_students_for(user)).distinct()
     try:
         return Payment.objects.filter(student=user.student_profile)
     except Student.DoesNotExist:
@@ -365,6 +370,7 @@ class DebtorListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         
         paid_ids = set(
             FeeDue.objects.filter(
+                student__in=active_students,
                 month=self.selected_month,
                 is_paid=True
             ).values_list('student_id', flat=True)
@@ -372,6 +378,7 @@ class DebtorListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         # پرداخت‌هایی که مستقیماً در Payment ثبت شده‌اند نیز باید پرداخت‌شده محسوب شوند.
         paid_ids.update(
             Payment.objects.filter(
+                student__in=active_students,
                 month=self.selected_month
             ).values_list('student_id', flat=True)
         )

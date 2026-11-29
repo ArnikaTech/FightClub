@@ -25,11 +25,23 @@ def visible_students_for(user):
             clubs = managed_clubs_for(user)
             return Student.objects.filter(
                 models.Q(club__in=clubs)
-                | models.Q(club_memberships__club__in=clubs, club_memberships__is_active=True)
+                | models.Q(
+                    club_memberships__club__in=clubs,
+                    club_memberships__is_active=True,
+                    club__organization_id=models.F('club_memberships__club__organization_id'),
+                )
             ).distinct()
         return Student.objects.all()
     if can_manage_clubs(user) or user.is_instructor:
-        return Student.objects.filter(club__in=managed_clubs_for(user)).distinct()
+        clubs = managed_clubs_for(user)
+        return Student.objects.filter(
+            models.Q(club__in=clubs)
+            | models.Q(
+                club_memberships__club__in=clubs,
+                club_memberships__is_active=True,
+                club__organization_id=models.F('club_memberships__club__organization_id'),
+            )
+        ).distinct()
     try:
         return Student.objects.filter(pk=user.student_profile.pk)
     except Student.DoesNotExist:
@@ -158,7 +170,11 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             selected_club = None
             all_students = Student.objects.filter(
                 models.Q(club__in=overview_clubs) |
-                models.Q(club_memberships__club__in=overview_clubs, club_memberships__is_active=True)
+                models.Q(
+                    club_memberships__club__in=overview_clubs,
+                    club_memberships__is_active=True,
+                    club__organization_id=models.F('club_memberships__club__organization_id'),
+                )
             ).distinct()
             students = all_students.filter(is_active=True)
         elif can_manage_clubs(user):
@@ -166,7 +182,11 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             overview_clubs = clubs
             all_students = Student.objects.filter(
                 models.Q(club__in=overview_clubs) |
-                models.Q(club_memberships__club__in=overview_clubs, club_memberships__is_active=True)
+                models.Q(
+                    club_memberships__club__in=overview_clubs,
+                    club_memberships__is_active=True,
+                    club__organization_id=models.F('club_memberships__club__organization_id'),
+                )
             ).distinct()
             students = all_students.filter(is_active=True)
             selected_club = None
@@ -185,7 +205,11 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                 overview_clubs = overview_clubs.filter(pk=selected_club.pk)
                 all_students = Student.objects.filter(
                     models.Q(club__in=overview_clubs)
-                    | models.Q(club_memberships__club__in=overview_clubs, club_memberships__is_active=True)
+                    | models.Q(
+                        club_memberships__club__in=overview_clubs,
+                        club_memberships__is_active=True,
+                        club__organization_id=models.F('club_memberships__club__organization_id'),
+                    )
                 ).distinct()
                 students = all_students.filter(is_active=True)
 

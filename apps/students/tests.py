@@ -3,7 +3,7 @@ from django.urls import reverse
 
 from apps.accounts.models import User
 from apps.clubs.models import City, Club, Organization, OrganizationMembership, Province, Sport
-from .models import ClassGroup, Shift
+from .models import ClassGroup, Shift, Student, StudentClub
 
 
 class TenantDeleteAccessTests(TestCase):
@@ -105,6 +105,31 @@ class TenantDeleteAccessTests(TestCase):
             set(response.context["classes"].values_list("pk", flat=True)),
             {self.class_a.pk},
         )
+
+    def test_manager_cannot_remove_own_membership_and_leave_only_foreign_membership(self):
+        student_user = User.objects.create_user(
+            phone='09120000034', password='test-password', first_name='هنرجو', last_name='چند شعبه'
+        )
+        student = Student.objects.create(
+            user=student_user, club=self.club_a, student_code='MULTI-TENANT-001'
+        )
+        own_membership = StudentClub.objects.create(student=student, club=self.club_a)
+        StudentClub.objects.create(student=student, club=self.club_b)
+        self.client.force_login(self.manager)
+
+        response = self.client.post(
+            reverse('students:student_edit', args=[student.pk]),
+            {
+                'first_name': 'هنرجو', 'last_name': 'چند شعبه',
+                'deactivate_memberships': [str(own_membership.pk)],
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        own_membership.refresh_from_db()
+        self.assertTrue(own_membership.is_active)
+        student.refresh_from_db()
+        self.assertEqual(student.club_id, self.club_a.pk)
 
     def test_manager_cannot_delete_class_from_another_organization(self):
         self.client.force_login(self.manager)

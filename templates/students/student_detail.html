@@ -110,7 +110,6 @@
             <div class="info-title"><i class="bi bi-cash-coin"></i> تاریخچه شهریه</div>
             <div style="max-height:200px;overflow-y:auto;">
                 {% for due in student.fee_dues.all %}
-                {% for due in student.fee_dues.all %}
                 <div class="info-row">
                     <span class="info-label">
                         {% if due.is_paid %}

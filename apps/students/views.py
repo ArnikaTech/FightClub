@@ -27,11 +27,23 @@ def visible_students_for(user):
             clubs = managed_clubs_for(user)
             return Student.objects.filter(
                 models.Q(club__in=clubs)
-                | models.Q(club_memberships__club__in=clubs, club_memberships__is_active=True)
+                | models.Q(
+                    club_memberships__club__in=clubs,
+                    club_memberships__is_active=True,
+                    club__organization_id=models.F('club_memberships__club__organization_id'),
+                )
             ).distinct()
         return Student.objects.all()
     if can_manage_clubs(user) or user.is_instructor:
-        return Student.objects.filter(club_memberships__club__in=managed_clubs_for(user), club_memberships__is_active=True).distinct() | own_student
+        clubs = managed_clubs_for(user)
+        return Student.objects.filter(
+            models.Q(club__in=clubs)
+            | models.Q(
+                club_memberships__club__in=clubs,
+                club_memberships__is_active=True,
+                club__organization_id=models.F('club_memberships__club__organization_id'),
+            )
+        ).distinct() | own_student
     return own_student
 
 
@@ -41,11 +53,23 @@ def managed_students_for(user):
             clubs = managed_clubs_for(user)
             return Student.objects.filter(
                 models.Q(club__in=clubs)
-                | models.Q(club_memberships__club__in=clubs, club_memberships__is_active=True)
+                | models.Q(
+                    club_memberships__club__in=clubs,
+                    club_memberships__is_active=True,
+                    club__organization_id=models.F('club_memberships__club__organization_id'),
+                )
             ).distinct()
         return Student.objects.all()
     if can_manage_clubs(user) or user.is_instructor:
-        return Student.objects.filter(club_memberships__club__in=managed_clubs_for(user), club_memberships__is_active=True).distinct()
+        clubs = managed_clubs_for(user)
+        return Student.objects.filter(
+            models.Q(club__in=clubs)
+            | models.Q(
+                club_memberships__club__in=clubs,
+                club_memberships__is_active=True,
+                club__organization_id=models.F('club_memberships__club__organization_id'),
+            )
+        ).distinct()
     return Student.objects.none()
 
 
@@ -296,8 +320,8 @@ class StudentEditView(LoginRequiredMixin, UserPassesTestMixin, View):
             for membership in memberships.values()
             if membership.is_active and membership.pk not in deactivate_ids
         } | add_ids
-        if not remaining_active_ids:
-            messages.error(request, 'هنرجو باید دست‌کم در یک باشگاه عضویت فعال داشته باشد')
+        if not (remaining_active_ids & active_allowed_club_ids):
+            messages.error(request, 'هنرجو باید دست‌کم در یک شعبهٔ فعال و مجاز از مجموعهٔ شما عضویت داشته باشد')
             return redirect('students:student_edit', pk=pk)
 
         for membership in requested_deactivations:
@@ -372,7 +396,7 @@ class StudentEditView(LoginRequiredMixin, UserPassesTestMixin, View):
                 ).update(is_active=False)
 
             active_membership = student.club_memberships.filter(
-                is_active=True
+                is_active=True, club__in=allowed_clubs
             ).order_by('joined_at', 'pk').first()
             if active_membership and (
                 student.club_id != active_membership.club_id
