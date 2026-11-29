@@ -144,9 +144,7 @@
                         <span>مدیریت مجموعه‌های مستقل و شعبه‌های وابسته به آن‌ها</span>
                     </div>
                 </div>
-                <button type="button" onclick="openOrganizationModal()" class="btn-add">
-                    <i class="bi bi-plus-lg"></i><span class="btn-add-text">مجموعه جدید</span>
-                </button>
+                {# Platform support views organizations but does not create them. #}
             </div>
             <form method="get" class="organization-toolbar-filter">
                 <label for="organizationStatusFilter" class="form-label mb-0">نمایش وضعیت:</label>
@@ -176,21 +174,7 @@
                     </div>
                     <div class="coach-actions organization-actions">
                         <a href="{% url 'clubs:organization_detail' organization.pk %}" class="coach-action-btn" title="مشاهده" aria-label="مشاهده"><i class="bi bi-eye"></i></a>
-                        <button type="button" class="coach-action-btn edit" title="ویرایش" aria-label="ویرایش"
-                                onclick="openEditOrganizationModal({{ organization.pk }}, '{{ organization.name|escapejs }}')"><i class="bi bi-pencil"></i></button>
-                        {% if organization.is_active %}
-                        <button type="button" class="coach-action-btn delete" title="غیرفعال‌سازی" aria-label="غیرفعال‌سازی"
-                                onclick="openOrganizationDeactivateModal('{% url 'clubs:organization_deactivate' organization.pk %}', '{{ organization.name|escapejs }}', {{ organization.branch_count }})"><i class="bi bi-archive"></i></button>
-                        {% else %}
-                        <form method="post" action="{% url 'clubs:organization_activate' organization.pk %}" class="d-inline">
-                            {% csrf_token %}
-                            <button type="submit" class="coach-action-btn edit" title="فعال‌سازی مجدد" aria-label="فعال‌سازی مجدد"><i class="bi bi-arrow-counterclockwise"></i></button>
-                        </form>
-                        {% endif %}
-                        {% if organization.branch_count == 0 %}
-                        <button type="button" class="coach-action-btn delete" title="حذف مجموعه" aria-label="حذف مجموعه"
-                                onclick="openOrganizationDeleteModal('{% url 'clubs:organization_delete' organization.pk %}', '{{ organization.name|escapejs }}')"><i class="bi bi-trash"></i></button>
-                        {% endif %}
+
                     </div>
                 </div>
                 <div class="organization-branches-preview">

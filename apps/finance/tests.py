@@ -4,7 +4,7 @@ from django.urls import reverse
 import jdatetime
 
 from apps.accounts.models import User
-from apps.clubs.models import City, Club, ClubMembership, Organization, Province
+from apps.clubs.models import City, Club, Organization, OrganizationMembership, Province
 from apps.students.models import Student
 from .models import Expense, FeeDue, Payment
 
@@ -48,8 +48,12 @@ class FinanceTenantAccessTests(TestCase):
             last_name='ب',
             is_club_manager=True,
         )
-        ClubMembership.objects.create(user=cls.manager_a, club=cls.club_a, role='manager')
-        ClubMembership.objects.create(user=cls.manager_b, club=cls.club_b, role='manager')
+        OrganizationMembership.objects.create(
+            user=cls.manager_a, organization=cls.organization_a, role='manager'
+        )
+        OrganizationMembership.objects.create(
+            user=cls.manager_b, organization=cls.organization_b, role='manager'
+        )
 
         student_user = User.objects.create_user(
             phone='09120000003',
@@ -163,6 +167,20 @@ class FinanceTenantAccessTests(TestCase):
         self.assertFalse(
             FeeDue.objects.filter(student=self.other_student, month='1405/02').exists()
         )
+
+    def test_platform_owner_cannot_create_business_finance_records(self):
+        owner = User.objects.create_user(
+            phone='09120000005', password='test-password', is_super_manager=True
+        )
+        self.client.force_login(owner)
+
+        response = self.client.post(reverse('finance:payment_add'), {
+            'student': self.student.pk, 'amount': '5000',
+            'payment_date': '1405/01/12', 'month': '1405/01',
+        })
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(Payment.objects.count(), 1)
 
     def test_manager_can_access_payment_in_their_own_organization(self):
         own_payment = Payment.objects.create(

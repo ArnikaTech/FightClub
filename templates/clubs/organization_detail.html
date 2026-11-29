@@ -9,6 +9,10 @@
 .organization-summary-name{font-size:var(--font-size-lg);font-weight:700;overflow-wrap:anywhere}
 .organization-summary-meta{display:flex;flex-wrap:wrap;gap:12px;margin-top:7px;color:var(--text-muted);font-size:var(--font-size-xs)}
 .organization-detail-actions{display:flex;flex-wrap:wrap;gap:8px}
+.organization-edit-form{margin-top:18px;max-width:560px}
+.organization-edit-row{display:flex;gap:8px;margin-top:6px}
+.organization-edit-row .input-glass{min-width:0}
+@media(max-width:575px){.organization-edit-row{flex-direction:column}.organization-edit-row>*{width:100%}}
 .organization-detail-actions .btn-add,.organization-detail-actions .btn-cancel-sm{white-space:normal;text-align:center}
 .organization-branch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));grid-auto-rows:1fr;justify-content:start;gap:12px}
 .organization-panel-card > .organization-section-title{font-size:var(--font-size-sm);font-weight:700}
@@ -26,7 +30,7 @@
             <div><h1 class="page-title">جزئیات مجموعه</h1><p class="text-muted mb-0">اطلاعات مجموعه و شعبه‌های زیرمجموعه</p></div>
             <div class="organization-detail-actions">
                 {% if can_manage_branch_staff %}<a href="{% url 'clubs:access_management' %}?scope_org={{ organization.pk }}" class="btn-add"><i class="bi bi-shield-lock"></i> مدیریت مدیران و دسترسی‌ها</a>{% endif %}
-                <a href="{% url 'clubs:organization_list' %}" class="btn-cancel-sm"><i class="bi bi-arrow-right"></i> بازگشت</a>
+                {% if user.is_super_manager %}<a href="{% url 'clubs:organization_list' %}" class="btn-cancel-sm"><i class="bi bi-arrow-right"></i> بازگشت</a>{% else %}<a href="{% url 'clubs:access_management' %}?scope_org={{ organization.pk }}" class="btn-cancel-sm"><i class="bi bi-arrow-right"></i> بازگشت</a>{% endif %}
             </div>
         </div>
 
@@ -42,6 +46,13 @@
                     </div>
                 </div>
             </div>
+            {% if can_manage_branch_staff %}
+            <form method="post" action="{% url 'clubs:organization_edit' organization.pk %}" class="organization-edit-form">
+                {% csrf_token %}
+                <label class="form-label-sm" for="organizationName">نام مجموعه</label>
+                <div class="organization-edit-row"><input id="organizationName" name="name" class="input-glass" value="{{ organization.name }}" maxlength="200" required><button type="submit" class="btn-add">ذخیره نام</button></div>
+            </form>
+            {% endif %}
         </section>
 
         <section class="organization-panel-card">

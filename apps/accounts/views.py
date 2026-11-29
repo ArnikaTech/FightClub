@@ -1,7 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.generic import TemplateView, ListView, DetailView, View
 from django.contrib.auth import login, logout, authenticate, update_session_auth_hash
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib import messages
 from django.contrib.messages import get_messages
 from django.urls import reverse
@@ -331,10 +331,6 @@ class ProfileEditView(LoginRequiredMixin, View):
         if avatar:
             user.avatar = avatar
         
-        if user.is_super_manager:
-            user.is_club_manager = request.POST.get('is_club_manager') == 'on'
-            user.is_instructor = request.POST.get('is_instructor') == 'on'
-        
         user.save()
         messages.success(request, 'پروفایل بروزرسانی شد')
         return redirect('accounts:profile')
@@ -472,7 +468,12 @@ class ReplyView(LoginRequiredMixin, View):
         return redirect(f'{reverse("accounts:message_thread", kwargs={"pk": pk})}?sent=1')
 
 
-class BulkMessageView(LoginRequiredMixin, View):
+class BulkMessageView(LoginRequiredMixin, UserPassesTestMixin, View):
+    def test_func(self):
+        return not self.request.user.is_super_manager and (
+            can_manage_clubs(self.request.user) or self.request.user.is_instructor
+        )
+
     def get(self, request):
         user = request.user
         

@@ -389,10 +389,6 @@ class StudentEditView(LoginRequiredMixin, UserPassesTestMixin, View):
                     defaults={'enrolled_at': jdatetime.date.today()},
                 )
 
-            if request.user.is_super_manager:
-                user.is_instructor = request.POST.get('is_instructor') == 'on'
-                user.is_club_manager = request.POST.get('is_club_manager') == 'on'
-
             user.save()
             student.save()
 
@@ -496,7 +492,10 @@ class StudentAvatarView(LoginRequiredMixin, View):
         return redirect('students:student_detail', pk=pk)
 
 
-class ContactDeleteView(LoginRequiredMixin, View):
+class ContactDeleteView(LoginRequiredMixin, UserPassesTestMixin, View):
+    def test_func(self):
+        return can_manage_students(self.request.user)
+
     def post(self, request, contact_pk):
         try:
             contact = get_object_or_404(StudentContact, pk=contact_pk, student__in=managed_students_for(request.user))
@@ -510,7 +509,10 @@ class ContactDeleteView(LoginRequiredMixin, View):
         return redirect('students:student_detail', pk=student_pk)
 
 
-class InsuranceCreateView(LoginRequiredMixin, View):
+class InsuranceCreateView(LoginRequiredMixin, UserPassesTestMixin, View):
+    def test_func(self):
+        return can_manage_students(self.request.user)
+
     def post(self, request, pk):
         student = get_object_or_404(managed_students_for(request.user), pk=pk)
         
@@ -547,7 +549,10 @@ class InsuranceCreateView(LoginRequiredMixin, View):
         return redirect('students:student_detail', pk=pk)
 
 
-class ContactCreateView(LoginRequiredMixin, View):
+class ContactCreateView(LoginRequiredMixin, UserPassesTestMixin, View):
+    def test_func(self):
+        return can_manage_students(self.request.user)
+
     def post(self, request, pk):
         student = get_object_or_404(managed_students_for(request.user), pk=pk)
         
@@ -876,8 +881,11 @@ class AttendanceHistoryView(LoginRequiredMixin, TemplateView):
         return context
 
 
-class ContactEditView(LoginRequiredMixin, View):
+class ContactEditView(LoginRequiredMixin, UserPassesTestMixin, View):
     """ویرایش شماره تماس"""
+
+    def test_func(self):
+        return can_manage_students(self.request.user)
     
     def get(self, request, contact_pk):
         contact = get_object_or_404(StudentContact, pk=contact_pk, student__in=managed_students_for(request.user))
@@ -920,7 +928,9 @@ class ClassGroupListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
     context_object_name = 'classes'
     
     def test_func(self):
-        return can_manage_clubs(self.request.user)
+        # Platform support may inspect classes in its selected tenant, but write
+        # endpoints remain restricted to tenant managers.
+        return self.request.user.is_super_manager or can_manage_clubs(self.request.user)
     
     def get_queryset(self):
         user = self.request.user

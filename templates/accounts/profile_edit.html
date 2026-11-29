@@ -25,14 +25,7 @@
     <p><label>تاریخ تولد:</label><input name="birth_date" value="{{ user.birth_date|jformat:'%Y/%m/%d'|default:'' }}" placeholder="۱۳۸۰/۰۱/۰۱"></p>
     <p><label>شماره موبایل:</label><input value="{{ user.phone }}" disabled> <small>قابل تغییر نیست</small></p>
 
-    {% if user.is_super_manager %}
-    <p><label>نقش‌ها (فقط مدیر کل می‌تواند تغییر دهد):</label><br>
-        <label><input type="checkbox" name="is_club_manager" {% if user.is_club_manager %}checked{% endif %}> مدیر باشگاه</label>
-        <label><input type="checkbox" name="is_instructor" {% if user.is_instructor %}checked{% endif %}> مربی</label>
-    </p>
-{% else %}
-    <p><label>نقش:</label><input value="{% if has_club_management %}مدیر مجموعه/شعبه{% elif user.is_instructor %}مربی{% else %}هنرجو{% endif %}" disabled></p>
-{% endif %}
+    <p><label>نقش:</label><input value="{{ primary_role_label }}" disabled></p>
 
     <button type="submit">💾 ذخیره</button>
     <a href="{% url 'accounts:profile' %}">انصراف</a>

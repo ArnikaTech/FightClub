@@ -49,7 +49,7 @@ def can_manage_organization(user, organization):
     if not user.is_authenticated:
         return False
     if user.is_super_manager:
-        return True
+        return False
     return OrganizationMembership.objects.filter(
         user=user, organization=organization, is_active=True,
         role='manager', organization__is_active=True,
@@ -60,7 +60,7 @@ def can_manage_clubs(user):
     if not user.is_authenticated:
         return False
     if user.is_super_manager:
-        return True
+        return False
     return OrganizationMembership.objects.filter(
         user=user,
         is_active=True,

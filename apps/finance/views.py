@@ -47,7 +47,11 @@ def managed_expenses_for(user):
 
 
 def can_manage_finance(user):
-    return user.is_super_manager or managed_clubs_for(user).exists()
+    return bool(
+        user.is_authenticated
+        and not user.is_super_manager
+        and managed_clubs_for(user).exists()
+    )
 
 
 class PaymentListView(LoginRequiredMixin, ListView):

@@ -9,7 +9,7 @@
         
         <div class="page-header animate__animated animate__fadeIn">
             <div><h1 class="page-title">شعبه‌ها <span>{{ clubs.count }} فعال</span></h1></div>
-            <button onclick="openClubModal()" class="btn-add"><i class="bi bi-plus-lg"></i><span class="btn-add-text">شعبه جدید</span></button>
+            {% if can_create_branch %}<button onclick="openClubModal()" class="btn-add"><i class="bi bi-plus-lg"></i><span class="btn-add-text">شعبه جدید</span></button>{% endif %}
         </div>
         
         <div class="coach-list-page">
@@ -23,7 +23,7 @@
                 <div class="coach-actions" style="flex-shrink:0;">
                     <button onclick="event.stopPropagation(); openClubDetail({{ club.id }})" class="coach-action-btn"><i class="bi bi-eye"></i></button>
                     <button data-organization-id="{{ club.organization_id }}" onclick="event.stopPropagation(); editClub(this, {{ club.id }}, '{{ club.name|escapejs }}', '{{ club.phone|default:'' }}', '{{ club.address|default:''|escapejs }}', {{ club.province_id }}, {{ club.city_id }})" class="coach-action-btn edit"><i class="bi bi-pencil"></i></button>
-                    <button onclick="event.stopPropagation(); confirmClubDeactivate('{% url 'clubs:club_delete' club.id %}', '{{ club.name|escapejs }}')" class="coach-action-btn delete"><i class="bi bi-trash"></i></button>
+                    {% if user.is_super_manager %}<button onclick="event.stopPropagation(); confirmClubDeactivate('{% url 'clubs:club_delete' club.id %}', '{{ club.name|escapejs }}')" class="coach-action-btn delete"><i class="bi bi-trash"></i></button>{% endif %}
                 </div>
             </div>
             {% empty %}<div class="text-center py-5 text-muted" style="grid-column:1/-1;">باشگاه فعالی نیست</div>{% endfor %}

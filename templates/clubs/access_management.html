@@ -47,7 +47,7 @@
         {% else %}
         <section class="access-card">
             <div class="access-branch-head">
-                <div><div class="access-title">مجموعه: {{ selected_access_organization.name }}</div><div class="access-subtitle">مدیر مجموعه به همهٔ شعبه‌های این مجموعه دسترسی دارد. مدیر شعبه فقط به شعبهٔ مشخص‌شده دسترسی دارد.</div></div>
+                <div><div class="access-title">مجموعه: {{ selected_access_organization.name }}</div><div class="access-subtitle">مدیر مجموعه به همهٔ شعبه‌های این مجموعه دسترسی دارد. مدیر شعبه فقط به شعبهٔ مشخص‌شده دسترسی دارد.</div><a href="{% url 'clubs:organization_detail' selected_access_organization.pk %}">جزئیات و تنظیم نام مجموعه</a></div>
             </div>
         </section>
 

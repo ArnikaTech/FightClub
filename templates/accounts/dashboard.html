@@ -80,7 +80,7 @@
             <div class="welcome-sub">مدیر کل مجموعه ورزشی</div>
             {% elif has_club_management %}
             <div class="welcome-text">{{ user.get_short_name }} عزیز، به مجموعهٔ <span>{{ organization_name|default:site_settings.gym_name }}</span> خوش آمدید</div>
-            <div class="welcome-sub">مدیر مجموعه</div>
+            <div class="welcome-sub">{{ primary_role_label }}</div>
             {% elif user.is_instructor %}
             <div class="welcome-text">{{ user.get_short_name }} عزیز، خوش آمدید</div>
             <div class="welcome-sub">مربی باشگاه</div>
@@ -91,7 +91,7 @@
             <div class="belt-badge">
                 <span class="belt-dot" style="background: var(--accent);"></span>
                 {% if user.is_super_manager %}مدیر کل
-                {% elif has_club_management %}مدیر شعبه/مجموعه
+                {% elif has_club_management %}{{ primary_role_label }}
                 {% elif user.is_instructor %}مربی
                 {% else %}هنرجو{% endif %}
             </div>

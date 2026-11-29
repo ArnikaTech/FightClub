@@ -8,6 +8,9 @@ import jdatetime
 def site_settings(request):
     settings = SiteSetting.get_settings()
     organization_name = None
+    primary_role_label = 'هنرجو'
+    if request.user.is_authenticated and request.user.is_super_manager:
+        primary_role_label = 'مدیر کل'
     if request.user.is_authenticated and not request.user.is_super_manager:
         from apps.clubs.models import OrganizationMembership
         membership = OrganizationMembership.objects.filter(
@@ -15,9 +18,19 @@ def site_settings(request):
         ).select_related('organization').order_by('joined_at', 'pk').first()
         if membership:
             organization_name = membership.organization.name
+            primary_role_label = 'مدیر مجموعه'
             # SiteSetting is platform-wide; use a per-request copy for tenant branding.
             settings = copy(settings)
             settings.gym_name = organization_name
+        else:
+            from apps.clubs.models import ClubMembership
+            if ClubMembership.objects.filter(
+                user=request.user, is_active=True, role='manager', club__is_active=True,
+                club__organization__is_active=True,
+            ).exists():
+                primary_role_label = 'مدیر شعبه'
+            elif request.user.is_instructor:
+                primary_role_label = 'مربی'
     
     unread_count = 0
     critical_count = 0
@@ -75,6 +88,7 @@ def site_settings(request):
     return {
         'site_settings': settings,
         'organization_name': organization_name,
+        'primary_role_label': primary_role_label,
         'platform_organizations': organizations,
         'active_organization': selected_organization,
         'has_club_management': has_club_management,

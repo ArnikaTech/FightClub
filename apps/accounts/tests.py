@@ -277,9 +277,24 @@ class OrganizationRegistrationTests(TestCase):
             'password_confirm': 'secure-pass-123',
         }, follow=True)
         self.assertContains(response, 'به مجموعهٔ <span>آکادمی آفتاب</span> خوش آمدید')
+        self.assertEqual(response.context['primary_role_label'], 'مدیر مجموعه')
         self.client.get(reverse('accounts:logout'))
         response = self.client.get(reverse('accounts:login'))
         self.assertNotContains(response, 'مجموعهٔ «آکادمی آفتاب» ساخته شد')
+
+    def test_platform_owner_cannot_assign_business_roles_from_profile(self):
+        owner = User.objects.create_user(
+            phone='09129999995', password='secure-pass-123', first_name='مالک',
+            last_name='سامانه', is_super_manager=True,
+        )
+        self.client.force_login(owner)
+        self.client.post(reverse('accounts:profile_edit'), {
+            'first_name': 'مالک', 'last_name': 'سامانه',
+            'is_club_manager': 'on', 'is_instructor': 'on',
+        })
+        owner.refresh_from_db()
+        self.assertFalse(owner.is_club_manager)
+        self.assertFalse(owner.is_instructor)
 
     def test_registration_requires_matching_strong_enough_passwords(self):
         response = self.client.post(reverse('accounts:organization_register'), {

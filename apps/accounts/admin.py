@@ -12,8 +12,7 @@ class UserAdmin(UserAdmin):
     fieldsets = (
         ('ورود', {'fields': ('phone', 'password')}),
         ('اطلاعات شخصی', {'fields': ('first_name', 'last_name', 'national_code', 'avatar')}),
-        ('نقش‌ها', {'fields': ('is_super_manager', 'is_club_manager', 'is_instructor')}),
-        ('دسترسی', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
+        ('دسترسی سامانه', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
     )
     add_fieldsets = ((None, {'fields': ('phone', 'first_name', 'last_name', 'password1', 'password2')}),)
     ordering = ['-created_at']
