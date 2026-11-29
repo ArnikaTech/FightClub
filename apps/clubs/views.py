@@ -483,7 +483,11 @@ class ClubListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
     def test_func(self): return can_manage_clubs(self.request.user)
     
     def get_queryset(self):
-        return active_managed_clubs_for(self.request.user).select_related('province', 'city')
+        queryset = active_managed_clubs_for(self.request.user).select_related('province', 'city', 'organization')
+        selected_id = self.request.GET.get('scope_org')
+        if selected_id:
+            queryset = queryset.filter(organization_id=selected_id)
+        return queryset
     
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -498,8 +502,13 @@ class ClubListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
                 memberships__user=self.request.user,
                 memberships__role='manager', memberships__is_active=True, is_active=True,
             ).order_by('name').distinct()
+        selected_id = self.request.GET.get('scope_org')
+        selected = organizations.filter(pk=selected_id).first() if selected_id else None
+        if selected is None and organizations.count() == 1:
+            selected = organizations.first()
         context['organizations'] = organizations
-        context['can_create_branch'] = not self.request.user.is_super_manager and organizations.exists()
+        context['selected_branch_organization'] = selected
+        context['can_create_branch'] = not self.request.user.is_super_manager and selected is not None
         return context
 
 

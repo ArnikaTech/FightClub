@@ -73,7 +73,7 @@
             <p class="text-muted">مدیر هر شعبه را در کارت همان شعبه اضافه یا لغو کنید. خالی‌بودن مدیر یک شعبه مجاز است.</p>
             <div class="access-branch-grid">
                 {% for branch in access_branches %}
-                <article class="access-branch-card">
+                {% if branch_manager_candidates or branch.active_managers %}<article class="access-branch-card">
                     <div class="access-branch-head"><div><div class="access-title">{{ branch.name }}</div><div class="access-meta">{{ branch.city.name }}، {{ branch.province.name }}</div></div><span class="access-meta">{% if branch.is_active %}فعال{% else %}غیرفعال{% endif %}</span></div>
                     {% if branch.is_active and branch_manager_candidates %}
                     <form method="post" action="{% url 'clubs:branch_manager_add' selected_access_organization.pk branch.pk %}" class="access-add-form">
@@ -85,10 +85,12 @@
                     <div class="access-manager-list">
                         {% for membership in branch.active_managers %}
                         <div class="access-manager-row"><span>{{ membership.user.get_full_name }} — {{ membership.user.phone }}</span><button type="button" class="coach-action-btn delete" aria-label="لغو مدیر {{ branch.name }}" onclick="openAccessRevoke('{% url 'clubs:branch_manager_deactivate' selected_access_organization.pk branch.pk membership.pk %}','{{ membership.user.get_full_name|escapejs }}','شعبهٔ {{ branch.name|escapejs }}')"><i class="bi bi-person-dash"></i></button></div>
-                        {% empty %}<div class="access-empty">برای این شعبه مدیری تعیین نشده است.</div>{% endfor %}
+                        {% endfor %}
+                        {% if not branch.active_managers %}<span class="access-subtitle">مدیر مشخص نشده</span>{% endif %}
                     </div>
-                </article>
+                </article>{% endif %}
                 {% empty %}<div class="access-empty">این مجموعه هنوز شعبه‌ای ندارد.</div>{% endfor %}
+                {% if access_branches and not branch_manager_candidates %}<p class="access-subtitle">برای انتساب مدیر شعبه، ابتدا باید کاربر فعالی به این مجموعه وابسته باشد.</p>{% endif %}
             </div>
         </section>
         {% endif %}
