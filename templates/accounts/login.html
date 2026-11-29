@@ -16,7 +16,7 @@
         <div class="login-header">
             <div class="icon-circle"><i class="bi bi-shield-fill"></i></div>
             <h2>ورود به باشگاه</h2>
-            <p>برای ادامه کد ملی و گذرواژه را وارد کنید</p>
+            <p>برای ادامه شمارهٔ همراه و گذرواژه را وارد کنید</p>
         </div>
         
         {% if messages %}
@@ -33,7 +33,7 @@
         <form method="post">
             {% csrf_token %}
             <div class="login-input-group">
-                <input type="text" name="username" class="input-glass" placeholder="کد ملی" required>
+                <input type="text" name="username" class="input-glass" placeholder="شمارهٔ همراه" required>
                 <span class="input-icon"><i class="bi bi-phone"></i></span>
             </div>
             <div class="login-input-group">
@@ -61,6 +61,7 @@
                 ورود با گذرواژه یکبار مصرف
             </a>
         </form>
+        <p class="text-center mt-3">مدیر مجموعهٔ جدید هستید؟ <a href="{% url 'accounts:organization_register' %}">ثبت‌نام مجموعه</a></p>
     </div>
 </div>
 {% endblock %}

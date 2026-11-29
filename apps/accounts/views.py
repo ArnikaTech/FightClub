@@ -4,7 +4,8 @@ from django.contrib.auth import login, logout, authenticate, update_session_auth
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib import messages
 from django.urls import reverse
-from django.db import models
+from django.db import models, transaction
+from django.utils.text import slugify
 
 import jdatetime
 from apps.students.models import Student, Attendance, ClassGroup, Shift
@@ -61,6 +62,57 @@ class LandingView(TemplateView):
         return super().dispatch(request, *args, **kwargs)
 
 
+class OrganizationRegistrationView(View):
+    """Self-service signup creates a new organization owned by the registrant."""
+    template_name = 'accounts/organization_register.html'
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated:
+            return redirect('accounts:dashboard')
+        return super().dispatch(request, *args, **kwargs)
+
+    def get(self, request):
+        return render(request, self.template_name)
+
+    def post(self, request):
+        first_name = request.POST.get('first_name', '').strip()
+        last_name = request.POST.get('last_name', '').strip()
+        phone = request.POST.get('phone', '').strip()
+        organization_name = request.POST.get('organization_name', '').strip()
+        password = request.POST.get('password', '')
+        password_confirm = request.POST.get('password_confirm', '')
+        errors = []
+        if not all((first_name, last_name, phone, organization_name, password)):
+            errors.append('تکمیل همهٔ فیلدها الزامی است.')
+        if phone and (len(phone) != 11 or not phone.isdigit()):
+            errors.append('شمارهٔ همراه باید ۱۱ رقم و با ارقام انگلیسی وارد شود.')
+        if User.objects.filter(phone=phone).exists():
+            errors.append('با این شمارهٔ همراه قبلاً حساب ساخته شده است؛ از صفحهٔ ورود استفاده کنید.')
+        if password != password_confirm:
+            errors.append('گذرواژه و تکرار آن یکسان نیستند.')
+        if len(password) < 8:
+            errors.append('گذرواژه باید دست‌کم ۸ نویسه باشد.')
+        if errors:
+            return render(request, self.template_name, {'errors': errors, 'form_data': request.POST})
+
+        from apps.clubs.models import Organization
+        base_slug = slugify(organization_name, allow_unicode=True) or 'organization'
+        slug, suffix = base_slug, 2
+        while Organization.objects.filter(slug=slug).exists():
+            slug = f'{base_slug}-{suffix}'
+            suffix += 1
+        with transaction.atomic():
+            user = User.objects.create_user(
+                phone=phone, password=password, first_name=first_name, last_name=last_name,
+                is_club_manager=True,
+            )
+            organization = Organization.objects.create(name=organization_name, slug=slug)
+            OrganizationMembership.objects.create(user=user, organization=organization, role='manager')
+        login(request, user)
+        messages.success(request, f'مجموعهٔ «{organization.name}» ساخته شد؛ خوش آمدید.')
+        return redirect('accounts:dashboard')
+
+
 class LoginView(View):
     def get(self, request):
         if request.user.is_authenticated:
@@ -68,17 +120,19 @@ class LoginView(View):
         return render(request, 'accounts/login.html')
     
     def post(self, request):
-        national_code = request.POST.get('username')
+        identifier = request.POST.get('username', '').strip()
         password = request.POST.get('password')
-        
-        try:
-            user = User.objects.get(national_code=national_code)
-            user = authenticate(request, username=user.phone, password=password)
-            if user:
-                login(request, user)
-                return redirect('accounts:dashboard')
-        except User.DoesNotExist:
-            pass
+        user = authenticate(request, username=identifier, password=password)
+        if user is None:
+            # Preserve the previous national-code login flow for existing users.
+            try:
+                account = User.objects.get(national_code=identifier)
+                user = authenticate(request, username=account.phone, password=password)
+            except User.DoesNotExist:
+                user = None
+        if user:
+            login(request, user)
+            return redirect('accounts:dashboard')
         
         messages.error(request, 'کد ملی یا گذرواژه اشتباه است!')
         return render(request, 'accounts/login.html')
