@@ -223,7 +223,7 @@ class OrganizationMembershipTests(TestCase):
         self.assertEqual(response.context["overview_stats"]["branches"], 1)
         self.assertEqual(response.context["active_organization"].pk, self.organization_a.pk)
 
-    def test_platform_owner_is_read_only_for_branch_operations(self):
+    def test_platform_owner_can_manage_branches(self):
         owner = User.objects.create_user(
             phone='09120000047', password='test-pass', is_super_manager=True
         )
@@ -237,11 +237,11 @@ class OrganizationMembershipTests(TestCase):
             'province': province.pk, 'city': city.pk,
         })
 
-        self.assertEqual(listing.status_code, 403)
-        self.assertEqual(create.status_code, 403)
-        self.assertFalse(Club.objects.filter(name='شعبه پشتیبانی').exists())
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(create.status_code, 302)
+        self.assertTrue(Club.objects.filter(name='شعبه پشتیبانی', organization=self.organization_a).exists())
 
-    def test_platform_owner_cannot_delete_branch_outside_selected_organization(self):
+    def test_platform_owner_can_delete_branch_outside_selected_organization(self):
         province = Province.objects.create(name="آزمایش")
         city = City.objects.create(name="شهر آزمایش", province=province)
         foreign_branch = Club.objects.create(
@@ -260,8 +260,8 @@ class OrganizationMembershipTests(TestCase):
 
         response = self.client.post(reverse("clubs:club_delete", args=[foreign_branch.pk]))
 
-        self.assertEqual(response.status_code, 403)
-        self.assertTrue(Club.objects.filter(pk=foreign_branch.pk).exists())
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Club.objects.filter(pk=foreign_branch.pk).exists())
 
     def test_platform_owner_organization_filter_limits_branches(self):
         province = Province.objects.create(name="آزمایش")
@@ -283,9 +283,8 @@ class OrganizationMembershipTests(TestCase):
 
         self.assertSetEqual(
             set(accounts_managed_clubs_for(self.user).values_list("pk", flat=True)),
-            {own_branch.pk},
+            {own_branch.pk, foreign_branch.pk},
         )
-        self.assertNotIn(foreign_branch.pk, set(accounts_managed_clubs_for(self.user).values_list("pk", flat=True)))
 
     def test_branch_manager_is_scoped_to_assigned_branch(self):
         province = Province.objects.create(name="آزمایش")
@@ -315,11 +314,15 @@ class OrganizationMembershipTests(TestCase):
             )
         self.assertNotIn(branch_b.pk, set(finance_managed_clubs_for(self.user).values_list("pk", flat=True)))
 
-    def test_platform_owner_cannot_assign_organization_manager(self):
+    def test_platform_owner_can_assign_organization_manager(self):
         owner = User.objects.create_user(
             phone="09120000041", password="test-pass", is_super_manager=True
         )
         candidate = User.objects.create_user(phone="09120000042", password="test-pass")
+        province = Province.objects.create(name='استان مدیر')
+        city = City.objects.create(name='شهر مدیر', province=province)
+        branch = Club.objects.create(organization=self.organization_a, name='شعبه مدیر', province=province, city=city)
+        Student.objects.create(user=candidate, club=branch, student_code='manager-candidate')
         self.client.force_login(owner)
 
         page = self.client.get(reverse("clubs:access_management"), {"scope_org": self.organization_a.pk})
@@ -328,12 +331,12 @@ class OrganizationMembershipTests(TestCase):
             {"user_id": candidate.pk},
         )
 
-        self.assertEqual(page.status_code, 403)
-        self.assertEqual(response.status_code, 403)
-        self.assertFalse(
-            OrganizationMembership.objects.filter(user=candidate, organization=self.organization_a).exists()
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            OrganizationMembership.objects.filter(user=candidate, organization=self.organization_a, is_active=True).exists()
         )
-    def test_platform_owner_cannot_revoke_organization_manager(self):
+    def test_platform_owner_can_revoke_organization_manager(self):
         owner = User.objects.create_user(
             phone="09120000044", password="test-pass", is_super_manager=True
         )
@@ -346,9 +349,9 @@ class OrganizationMembershipTests(TestCase):
             reverse("clubs:organization_manager_deactivate", args=[self.organization_a.pk, membership.pk])
         )
 
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 302)
         membership.refresh_from_db()
-        self.assertTrue(membership.is_active)
+        self.assertFalse(membership.is_active)
     def test_organization_manager_can_assign_single_branch_manager(self):
         province = Province.objects.create(name="آزمایش")
         city = City.objects.create(name="شهر آزمایش", province=province)
@@ -418,7 +421,7 @@ class OrganizationMembershipTests(TestCase):
             set(access_page.context["branch_manager_candidates"].values_list("pk", flat=True)),
         )
 
-    def test_platform_owner_cannot_revoke_last_active_organization_manager(self):
+    def test_platform_owner_can_revoke_last_active_organization_manager(self):
         owner = User.objects.create_user(
             phone="09120000043", password="test-pass", is_super_manager=True
         )
@@ -431,9 +434,9 @@ class OrganizationMembershipTests(TestCase):
             reverse("clubs:organization_manager_deactivate", args=[self.organization_a.pk, membership.pk])
         )
 
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 302)
         membership.refresh_from_db()
-        self.assertTrue(membership.is_active)
+        self.assertFalse(membership.is_active)
     def test_branch_manager_is_not_listed_or_editable_as_a_coach(self):
         province = Province.objects.create(name="آزمایش")
         city = City.objects.create(name="شهر آزمایش", province=province)

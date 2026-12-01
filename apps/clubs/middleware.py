@@ -28,7 +28,7 @@ class ActiveOrganizationMiddleware(MiddlewareMixin):
                     org_id = int(raw_id)
                 except (TypeError, ValueError):
                     org_id = None
-                if org_id and Organization.objects.filter(pk=org_id, is_active=True).exists():
+                if org_id and Organization.objects.filter(pk=org_id).exists():
                     request.session[self.SESSION_KEY] = org_id
                 else:
                     request.session.pop(self.SESSION_KEY, None)
@@ -41,7 +41,7 @@ class ActiveOrganizationMiddleware(MiddlewareMixin):
             return redirect(target)
 
         org_id = request.session.get(self.SESSION_KEY)
-        if org_id and not Organization.objects.filter(pk=org_id, is_active=True).exists():
+        if org_id and not Organization.objects.filter(pk=org_id).exists():
             request.session.pop(self.SESSION_KEY, None)
             org_id = None
         request.active_organization_id = org_id

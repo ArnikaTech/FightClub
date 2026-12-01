@@ -13,7 +13,7 @@ from apps.finance.models import Payment
 
 
 def managed_students_for(user):
-    if user.is_super_manager and not getattr(user, 'active_organization_id', None):
+    if user.is_super_manager:
         return Student.objects.all()
     clubs = managed_clubs_for(user)
     if not user.is_super_manager and not clubs.exists():
@@ -30,8 +30,6 @@ def managed_students_for(user):
 
 def visible_payments_for(user):
     if user.is_super_manager:
-        if getattr(user, 'active_organization_id', None):
-            return Payment.objects.filter(student__in=managed_students_for(user)).distinct()
         return Payment.objects.all()
     if managed_clubs_for(user).exists():
         return Payment.objects.filter(student__in=managed_students_for(user)).distinct()
@@ -43,8 +41,6 @@ def visible_payments_for(user):
 
 def managed_expenses_for(user):
     if user.is_super_manager:
-        if getattr(user, 'active_organization_id', None):
-            return Expense.objects.filter(club__in=managed_clubs_for(user)).distinct()
         return Expense.objects.all()
     if managed_clubs_for(user).exists():
         return Expense.objects.filter(club__in=managed_clubs_for(user)).distinct()
@@ -54,8 +50,7 @@ def managed_expenses_for(user):
 def can_manage_finance(user):
     return bool(
         user.is_authenticated
-        and not user.is_super_manager
-        and managed_clubs_for(user).exists()
+        and (user.is_super_manager or managed_clubs_for(user).exists())
     )
 
 

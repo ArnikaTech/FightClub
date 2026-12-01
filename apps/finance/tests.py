@@ -168,7 +168,7 @@ class FinanceTenantAccessTests(TestCase):
             FeeDue.objects.filter(student=self.other_student, month='1405/02').exists()
         )
 
-    def test_platform_owner_cannot_create_business_finance_records(self):
+    def test_platform_owner_can_create_business_finance_records(self):
         owner = User.objects.create_user(
             phone='09120000005', password='test-password', is_super_manager=True
         )
@@ -179,8 +179,8 @@ class FinanceTenantAccessTests(TestCase):
             'payment_date': '1405/01/12', 'month': '1405/01',
         })
 
-        self.assertEqual(response.status_code, 403)
-        self.assertEqual(Payment.objects.count(), 1)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Payment.objects.count(), 2)
 
     def test_manager_can_access_payment_in_their_own_organization(self):
         own_payment = Payment.objects.create(

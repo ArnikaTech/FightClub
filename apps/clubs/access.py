@@ -9,9 +9,8 @@ def managed_clubs_for(user):
     if not user.is_authenticated:
         return Club.objects.none()
     if user.is_super_manager:
-        clubs = Club.objects.all()
-        organization_id = getattr(user, 'active_organization_id', None)
-        return clubs.filter(organization_id=organization_id) if organization_id else clubs
+        # Platform owner retains global support access; organization filters are UI conveniences only.
+        return Club.objects.all()
 
     return Club.objects.filter(
         Q(
@@ -34,9 +33,8 @@ def teaching_clubs_for(user):
     if not user.is_authenticated:
         return Club.objects.none()
     if user.is_super_manager:
-        clubs = Club.objects.all()
-        organization_id = getattr(user, 'active_organization_id', None)
-        return clubs.filter(organization_id=organization_id) if organization_id else clubs
+        # Platform owner retains global support access; organization filters are UI conveniences only.
+        return Club.objects.all()
     return Club.objects.filter(
         memberships__user=user,
         memberships__is_active=True,
@@ -49,7 +47,7 @@ def can_manage_organization(user, organization):
     if not user.is_authenticated:
         return False
     if user.is_super_manager:
-        return False
+        return True
     return OrganizationMembership.objects.filter(
         user=user, organization=organization, is_active=True,
         role='manager', organization__is_active=True,
@@ -60,7 +58,7 @@ def can_manage_clubs(user):
     if not user.is_authenticated:
         return False
     if user.is_super_manager:
-        return False
+        return True
     return OrganizationMembership.objects.filter(
         user=user,
         is_active=True,

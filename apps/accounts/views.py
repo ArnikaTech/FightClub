@@ -21,16 +21,6 @@ def managed_clubs_for(user):
 
 def visible_students_for(user):
     if user.is_super_manager:
-        if getattr(user, 'active_organization_id', None):
-            clubs = managed_clubs_for(user)
-            return Student.objects.filter(
-                models.Q(club__in=clubs)
-                | models.Q(
-                    club_memberships__club__in=clubs,
-                    club_memberships__is_active=True,
-                    club__organization_id=models.F('club_memberships__club__organization_id'),
-                )
-            ).distinct()
         return Student.objects.all()
     if can_manage_clubs(user) or user.is_instructor:
         clubs = managed_clubs_for(user)
@@ -162,7 +152,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             from apps.clubs.models import Organization
             from apps.finance.models import Expense, Payment
 
-            context['organizations'] = Organization.objects.filter(is_active=True).order_by('name')
+            context['organizations'] = Organization.objects.all().order_by('name')
             selected_organization_id = getattr(self.request, 'active_organization_id', None)
             selected_organization = Organization.objects.filter(pk=selected_organization_id).first() if selected_organization_id else None
             clubs = Club.objects.filter(is_active=True)

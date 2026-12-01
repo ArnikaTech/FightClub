@@ -45,15 +45,6 @@ def site_settings(request):
         active_organization_id = getattr(request, 'active_organization_id', None)
         if request.user.is_super_manager:
             students = Student.objects.filter(is_active=True)
-            if active_organization_id:
-                students = students.filter(
-                    Q(club__organization_id=active_organization_id)
-                    | Q(
-                        club_memberships__club__organization_id=active_organization_id,
-                        club_memberships__is_active=True,
-                        club__organization_id=F('club_memberships__club__organization_id'),
-                    )
-                ).distinct()
         else:
             from apps.clubs.access import managed_clubs_for, teaching_clubs_for
             from apps.clubs.access import can_manage_clubs as user_can_manage_clubs
@@ -94,14 +85,16 @@ def site_settings(request):
     if request.user.is_authenticated:
         from apps.clubs.access import can_manage_clubs as user_can_manage_clubs
         has_club_management = user_can_manage_clubs(request.user)
-        if not request.user.is_super_manager:
+        if request.user.is_super_manager:
+            has_organization_management = True
+        else:
             from apps.clubs.models import OrganizationMembership
             has_organization_management = OrganizationMembership.objects.filter(
                 user=request.user, is_active=True, role='manager', organization__is_active=True
             ).exists()
     if request.user.is_authenticated and request.user.is_super_manager:
         from apps.clubs.models import Organization
-        organizations = Organization.objects.filter(is_active=True).order_by('name')
+        organizations = Organization.objects.all().order_by('name')
         if active_organization_id:
             selected_organization = organizations.filter(pk=active_organization_id).first()
 

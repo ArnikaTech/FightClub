@@ -250,7 +250,7 @@ class AccessManagementView(LoginRequiredMixin, UserPassesTestMixin, TemplateView
 
     def test_func(self):
         user = self.request.user
-        return OrganizationMembership.objects.filter(
+        return user.is_super_manager or OrganizationMembership.objects.filter(
             user=user, role='manager', is_active=True, organization__is_active=True
         ).exists()
 
@@ -258,7 +258,7 @@ class AccessManagementView(LoginRequiredMixin, UserPassesTestMixin, TemplateView
         context = super().get_context_data(**kwargs)
         user = self.request.user
         if user.is_super_manager:
-            organizations = Organization.objects.filter(is_active=True).order_by('name')
+            organizations = Organization.objects.all().order_by('name')
             selected_id = self.request.GET.get('scope_org') or getattr(self.request, 'active_organization_id', None)
         else:
             organizations = Organization.objects.filter(
@@ -297,10 +297,10 @@ class OrganizationManagerAssignView(LoginRequiredMixin, UserPassesTestMixin, Vie
     def test_func(self):
         # Organization manager is created by self-registration; platform support
         # cannot create or revoke business-role memberships.
-        return False
+        return self.request.user.is_super_manager
 
     def post(self, request, pk):
-        organization = get_object_or_404(Organization, pk=pk, is_active=True)
+        organization = get_object_or_404(Organization, pk=pk)
         user = get_object_or_404(
             organization_manager_candidates_for(organization),
             pk=request.POST.get('user_id'),
@@ -321,7 +321,7 @@ class OrganizationManagerDeactivateView(LoginRequiredMixin, UserPassesTestMixin,
     """Platform support cannot revoke an organization's business manager."""
 
     def test_func(self):
-        return False
+        return self.request.user.is_super_manager
 
     def post(self, request, pk, membership_pk):
         with transaction.atomic():
@@ -343,11 +343,11 @@ class OrganizationManagerDeactivateView(LoginRequiredMixin, UserPassesTestMixin,
 
 class BranchManagerAssignView(LoginRequiredMixin, UserPassesTestMixin, View):
     def test_func(self):
-        organization = get_object_or_404(Organization, pk=self.kwargs['pk'], is_active=True)
+        organization = get_object_or_404(Organization, pk=self.kwargs['pk'])
         return can_manage_organization(self.request.user, organization)
 
     def post(self, request, pk, club_pk):
-        organization = get_object_or_404(Organization, pk=pk, is_active=True)
+        organization = get_object_or_404(Organization, pk=pk)
         club = get_object_or_404(Club, pk=club_pk, organization=organization, is_active=True)
         user = get_object_or_404(
             branch_manager_candidates_for(organization),
@@ -402,7 +402,7 @@ class OrganizationEditView(LoginRequiredMixin, UserPassesTestMixin, View):
 
 class OrganizationDeactivateView(LoginRequiredMixin, UserPassesTestMixin, View):
     def test_func(self):
-        return False
+        return self.request.user.is_super_manager
 
     def post(self, request, pk):
         organization = get_object_or_404(Organization, pk=pk)
@@ -421,7 +421,7 @@ class OrganizationDeactivateView(LoginRequiredMixin, UserPassesTestMixin, View):
 
 class OrganizationActivateView(LoginRequiredMixin, UserPassesTestMixin, View):
     def test_func(self):
-        return False
+        return self.request.user.is_super_manager
 
     def post(self, request, pk):
         organization = get_object_or_404(Organization, pk=pk)
@@ -434,7 +434,7 @@ class OrganizationActivateView(LoginRequiredMixin, UserPassesTestMixin, View):
 
 class OrganizationDeleteView(LoginRequiredMixin, UserPassesTestMixin, View):
     def test_func(self):
-        return False
+        return self.request.user.is_super_manager
 
     def post(self, request, pk):
         organization = get_object_or_404(Organization, pk=pk)
@@ -454,7 +454,7 @@ class OrganizationDeleteView(LoginRequiredMixin, UserPassesTestMixin, View):
 
 class OrganizationCreateView(LoginRequiredMixin, UserPassesTestMixin, View):
     def test_func(self):
-        return False
+        return self.request.user.is_super_manager
 
     def post(self, request):
         name = request.POST.get('name', '').strip()
@@ -493,29 +493,27 @@ class ClubListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         context = super().get_context_data(**kwargs)
         context['provinces'] = Province.objects.all()
         if self.request.user.is_super_manager:
-            organizations = Organization.objects.filter(is_active=True).order_by('name')
+            organizations = Organization.objects.all().order_by('name')
             selected_organization_id = getattr(self.request, 'active_organization_id', None)
-            if selected_organization_id:
-                organizations = organizations.filter(pk=selected_organization_id)
         else:
             organizations = Organization.objects.filter(
                 memberships__user=self.request.user,
                 memberships__role='manager', memberships__is_active=True, is_active=True,
             ).order_by('name').distinct()
-        selected_id = self.request.GET.get('scope_org')
+        selected_id = self.request.GET.get('scope_org') or (getattr(self.request, 'active_organization_id', None) if self.request.user.is_super_manager else None)
         selected = organizations.filter(pk=selected_id).first() if selected_id else None
         if selected is None and organizations.count() == 1:
             selected = organizations.first()
         context['organizations'] = organizations
         context['selected_branch_organization'] = selected
-        context['can_create_branch'] = not self.request.user.is_super_manager and selected is not None
+        context['can_create_branch'] = selected is not None
         return context
 
 
 class ClubCreateView(LoginRequiredMixin, UserPassesTestMixin, View):
     def test_func(self):
         user = self.request.user
-        return not user.is_super_manager and OrganizationMembership.objects.filter(
+        return user.is_super_manager or OrganizationMembership.objects.filter(
             user=user, role='manager', is_active=True, organization__is_active=True,
         ).exists()
 
@@ -531,12 +529,8 @@ class ClubCreateView(LoginRequiredMixin, UserPassesTestMixin, View):
             messages.error(request, 'نام شعبه، مجموعه، استان و شهر الزامی است')
             return redirect('clubs:club_list')
 
-        allowed_organizations = Organization.objects.filter(is_active=True)
-        if request.user.is_super_manager:
-            selected_organization_id = getattr(request, 'active_organization_id', None)
-            if selected_organization_id:
-                allowed_organizations = allowed_organizations.filter(pk=selected_organization_id)
-        else:
+        allowed_organizations = Organization.objects.all() if request.user.is_super_manager else Organization.objects.filter(is_active=True)
+        if not request.user.is_super_manager:
             allowed_organizations = allowed_organizations.filter(
                 memberships__user=request.user, memberships__role='manager',
                 memberships__is_active=True,
@@ -594,7 +588,7 @@ class ClubDetailView(LoginRequiredMixin, DetailView):
 
 
 class ClubDeleteView(LoginRequiredMixin, UserPassesTestMixin, View):
-    def test_func(self): return False
+    def test_func(self): return self.request.user.is_super_manager
     
     def post(self, request, pk):
         club = get_object_or_404(managed_clubs_for(request.user), pk=pk)
@@ -613,7 +607,7 @@ class ClubDeleteView(LoginRequiredMixin, UserPassesTestMixin, View):
 
 
 class ClubActivateView(LoginRequiredMixin, UserPassesTestMixin, View):
-    def test_func(self): return False
+    def test_func(self): return self.request.user.is_super_manager
 
     def post(self, request, pk):
         club = get_object_or_404(managed_clubs_for(request.user), pk=pk)

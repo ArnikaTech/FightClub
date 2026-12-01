@@ -23,16 +23,6 @@ def visible_students_for(user):
     else:
         own_student = Student.objects.none()
     if user.is_super_manager:
-        if getattr(user, 'active_organization_id', None):
-            clubs = managed_clubs_for(user)
-            return Student.objects.filter(
-                models.Q(club__in=clubs)
-                | models.Q(
-                    club_memberships__club__in=clubs,
-                    club_memberships__is_active=True,
-                    club__organization_id=models.F('club_memberships__club__organization_id'),
-                )
-            ).distinct()
         return Student.objects.all()
     if can_manage_clubs(user) or user.is_instructor:
         clubs = managed_clubs_for(user)
@@ -49,16 +39,6 @@ def visible_students_for(user):
 
 def managed_students_for(user):
     if user.is_super_manager:
-        if getattr(user, 'active_organization_id', None):
-            clubs = managed_clubs_for(user)
-            return Student.objects.filter(
-                models.Q(club__in=clubs)
-                | models.Q(
-                    club_memberships__club__in=clubs,
-                    club_memberships__is_active=True,
-                    club__organization_id=models.F('club_memberships__club__organization_id'),
-                )
-            ).distinct()
         return Student.objects.all()
     if can_manage_clubs(user) or user.is_instructor:
         clubs = managed_clubs_for(user)
@@ -83,8 +63,6 @@ def can_manage_attendance(user):
 
 def visible_shifts_for(user):
     if user.is_super_manager:
-        if getattr(user, 'active_organization_id', None):
-            return Shift.objects.filter(class_group__club__in=managed_clubs_for(user)).distinct()
         return Shift.objects.all()
     if can_manage_clubs(user) or user.is_instructor:
         return Shift.objects.filter(class_group__club__in=managed_clubs_for(user)).distinct()
