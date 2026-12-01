@@ -14,6 +14,10 @@
 .access-branch-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .access-add-form{display:flex;gap:8px;align-items:center;margin-top:14px;max-width:560px}
 .access-add-form select{flex:1;min-width:0}
+.access-create-manager{margin-top:14px;padding:12px;border:1px dashed var(--border-glass);border-radius:10px}
+.access-create-manager summary{cursor:pointer;font-weight:700}
+.access-create-manager-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px;margin-top:10px}
+.access-create-manager-form .btn-add{justify-content:center}
 .access-manager-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),380px));justify-content:start;gap:8px;margin-top:14px}
 .access-manager-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:8px 10px;border:1px solid var(--border-glass);border-radius:9px;background:var(--card-bg)}
 .access-manager-row span{min-width:0;overflow-wrap:anywhere}
@@ -60,6 +64,18 @@
                 <button type="submit" class="btn-add" aria-label="افزودن مدیر مجموعه" title="افزودن"><i class="bi bi-person-plus"></i><span class="button-label"> افزودن مدیر</span></button>
             </form>
             {% else %}<p class="access-subtitle">کاربر فعالی از این مجموعه برای افزودن موجود نیست.</p>{% endif %}
+            <details class="access-create-manager">
+                <summary>ساخت حساب مدیر یا اتصال حساب موجود با شماره همراه</summary>
+                <p class="access-subtitle">اگر شماره قبلاً حساب داشته باشد، همان حساب به این مجموعه متصل می‌شود. برای حساب تازه، نام و گذرواژه هم وارد کنید.</p>
+                <form method="post" action="{% url 'clubs:organization_manager_add' selected_access_organization.pk %}" class="access-create-manager-form">
+                    {% csrf_token %}
+                    <input class="input-glass" name="phone" inputmode="numeric" autocomplete="tel" placeholder="شماره همراه (۱۱ رقم)" required>
+                    <input class="input-glass" name="first_name" autocomplete="given-name" placeholder="نام (فقط حساب جدید)">
+                    <input class="input-glass" name="last_name" autocomplete="family-name" placeholder="نام خانوادگی (فقط حساب جدید)">
+                    <input class="input-glass" name="password" type="password" autocomplete="new-password" placeholder="گذرواژه (فقط حساب جدید)">
+                    <button type="submit" class="btn-add"><i class="bi bi-person-plus"></i> ساخت/اتصال مدیر</button>
+                </form>
+            </details>
             <div class="access-manager-list">
                 {% for membership in organization_managers %}
                 <div class="access-manager-row"><span>{{ membership.user.get_full_name }} — {{ membership.user.phone }}</span><button type="button" class="coach-action-btn delete" aria-label="لغو مدیر مجموعه" onclick="openAccessRevoke('{% url 'clubs:organization_manager_deactivate' selected_access_organization.pk membership.pk %}','{{ membership.user.get_full_name|escapejs }}','کل مجموعه')"><i class="bi bi-person-dash"></i></button></div>

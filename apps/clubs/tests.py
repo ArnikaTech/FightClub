@@ -352,6 +352,27 @@ class OrganizationMembershipTests(TestCase):
         self.assertEqual(response.status_code, 302)
         membership.refresh_from_db()
         self.assertFalse(membership.is_active)
+    def test_platform_owner_can_create_manager_for_existing_organization(self):
+        owner = User.objects.create_user(
+            phone='09120000048', password='test-pass', is_super_manager=True
+        )
+        self.client.force_login(owner)
+
+        response = self.client.post(
+            reverse('clubs:organization_manager_add', args=[self.organization_a.pk]),
+            {
+                'phone': '09127770001', 'first_name': 'مدیر', 'last_name': 'جدید',
+                'password': 'Strong-Manager-2026!x',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        manager = User.objects.get(phone='09127770001')
+        self.assertTrue(manager.is_club_manager)
+        membership = OrganizationMembership.objects.get(user=manager, organization=self.organization_a)
+        self.assertEqual(membership.role, 'manager')
+        self.assertTrue(membership.is_active)
+
     def test_organization_manager_can_assign_single_branch_manager(self):
         province = Province.objects.create(name="آزمایش")
         city = City.objects.create(name="شهر آزمایش", province=province)

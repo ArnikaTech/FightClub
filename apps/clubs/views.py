@@ -3,6 +3,8 @@ from django.views.generic import ListView, DetailView, TemplateView, View
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.db import transaction
 from django.db.models import Count, Q
@@ -301,19 +303,59 @@ class OrganizationManagerAssignView(LoginRequiredMixin, UserPassesTestMixin, Vie
 
     def post(self, request, pk):
         organization = get_object_or_404(Organization, pk=pk)
-        user = get_object_or_404(
-            organization_manager_candidates_for(organization),
-            pk=request.POST.get('user_id'),
-        )
-        membership, created = OrganizationMembership.objects.update_or_create(
-            user=user,
-            organization=organization,
-            defaults={'role': 'manager', 'is_active': True},
-        )
-        messages.success(
-            request,
-            f'دسترسی مدیر مجموعه برای «{user.get_full_name()}» ' + ('اعطا شد' if created else 'فعال شد'),
-        )
+        user_id = request.POST.get('user_id')
+        phone = request.POST.get('phone', '').strip()
+        first_name = request.POST.get('first_name', '').strip()
+        last_name = request.POST.get('last_name', '').strip()
+        password = request.POST.get('password', '')
+
+        if user_id:
+            user = get_object_or_404(
+                organization_manager_candidates_for(organization), pk=user_id
+            )
+            created_user = False
+        elif phone:
+            if len(phone) != 11 or not phone.isdigit():
+                messages.error(request, 'شماره همراه باید ۱۱ رقم و با ارقام انگلیسی باشد.')
+                return access_management_redirect(organization)
+            user = User.objects.filter(phone=phone).first()
+            created_user = user is None
+            if created_user:
+                if not first_name or not last_name or not password:
+                    messages.error(request, 'برای ساخت حساب جدید، نام، نام خانوادگی و گذرواژه الزامی است.')
+                    return access_management_redirect(organization)
+                try:
+                    validate_password(password)
+                except ValidationError as error:
+                    messages.error(request, ' '.join(error.messages))
+                    return access_management_redirect(organization)
+                user = User.objects.create_user(
+                    phone=phone, password=password, first_name=first_name,
+                    last_name=last_name, is_club_manager=True,
+                )
+            elif not user.is_active:
+                messages.error(request, 'این حساب غیرفعال است؛ ابتدا آن را فعال کنید.')
+                return access_management_redirect(organization)
+        else:
+            messages.error(request, 'یک کاربر از فهرست انتخاب کنید یا شماره همراه را وارد کنید.')
+            return access_management_redirect(organization)
+
+        with transaction.atomic():
+            membership, created = OrganizationMembership.objects.update_or_create(
+                user=user,
+                organization=organization,
+                defaults={'role': 'manager', 'is_active': True},
+            )
+            if not user.is_club_manager:
+                user.is_club_manager = True
+                user.save(update_fields=['is_club_manager'])
+        if created_user:
+            messages.success(request, f'حساب مدیر برای «{user.get_full_name()}» ساخته و به مجموعه وصل شد. گذرواژه را امن به ایشان تحویل دهید.')
+        else:
+            messages.success(
+                request,
+                f'دسترسی مدیر مجموعه برای «{user.get_full_name()}» ' + ('اعطا شد' if created else 'فعال شد'),
+            )
         return access_management_redirect(organization)
 
 
