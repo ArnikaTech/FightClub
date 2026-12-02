@@ -62,16 +62,20 @@ def organization_people_for(organization):
     ).distinct()
 
 
-def organization_manager_candidates_for(organization):
-    return organization_people_for(organization).exclude(
+def organization_manager_candidates_for(organization, include_all_users=False):
+    if include_all_users:
+        candidates = User.objects.filter(is_active=True, is_super_manager=False)
+    else:
+        candidates = organization_people_for(organization)
+    return candidates.exclude(
         organization_memberships__organization=organization,
         organization_memberships__is_active=True,
         organization_memberships__role='manager',
-    ).order_by('first_name', 'last_name')
+    ).order_by('first_name', 'last_name').distinct()
 
 
-def branch_manager_candidates_for(organization):
-    return organization_manager_candidates_for(organization)
+def branch_manager_candidates_for(organization, include_all_users=False):
+    return organization_manager_candidates_for(organization, include_all_users=include_all_users)
 
 
 def access_management_redirect(organization):
@@ -279,11 +283,15 @@ class AccessManagementView(LoginRequiredMixin, UserPassesTestMixin, TemplateView
         context['can_assign_organization_manager'] = user.is_super_manager
         context['can_manage_branch_staff'] = selected_organization is not None
         if selected_organization:
-            context['organization_manager_candidates'] = organization_manager_candidates_for(selected_organization)
+            context['organization_manager_candidates'] = organization_manager_candidates_for(
+                selected_organization, include_all_users=user.is_super_manager
+            )
             context['organization_managers'] = selected_organization.memberships.filter(
                 role='manager', is_active=True
             ).select_related('user').order_by('user__first_name', 'user__last_name')
-            context['branch_manager_candidates'] = branch_manager_candidates_for(selected_organization)
+            context['branch_manager_candidates'] = branch_manager_candidates_for(
+                selected_organization, include_all_users=user.is_super_manager
+            )
             branches = list(selected_organization.branches.all().select_related('city', 'province'))
             for branch in branches:
                 branch.active_managers = list(branch.memberships.filter(
@@ -311,7 +319,9 @@ class OrganizationManagerAssignView(LoginRequiredMixin, UserPassesTestMixin, Vie
 
         if user_id:
             user = get_object_or_404(
-                organization_manager_candidates_for(organization), pk=user_id
+                organization_manager_candidates_for(
+                    organization, include_all_users=request.user.is_super_manager
+                ), pk=user_id
             )
             created_user = False
         elif phone:
@@ -392,7 +402,9 @@ class BranchManagerAssignView(LoginRequiredMixin, UserPassesTestMixin, View):
         organization = get_object_or_404(Organization, pk=pk)
         club = get_object_or_404(Club, pk=club_pk, organization=organization, is_active=True)
         user = get_object_or_404(
-            branch_manager_candidates_for(organization),
+            branch_manager_candidates_for(
+                organization, include_all_users=request.user.is_super_manager
+            ),
             pk=request.POST.get('user_id'),
         )
         ClubMembership.objects.update_or_create(

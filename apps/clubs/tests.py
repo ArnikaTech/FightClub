@@ -352,6 +352,36 @@ class OrganizationMembershipTests(TestCase):
         self.assertEqual(response.status_code, 302)
         membership.refresh_from_db()
         self.assertFalse(membership.is_active)
+    def test_platform_owner_can_select_manager_from_another_organization(self):
+        owner = User.objects.create_user(
+            phone='09120000049', password='test-pass', is_super_manager=True
+        )
+        other_manager = User.objects.create_user(
+            phone='09127770002', password='test-pass', first_name='مدیر', last_name='دوم'
+        )
+        OrganizationMembership.objects.create(
+            user=other_manager, organization=self.organization_b, role='manager'
+        )
+        self.client.force_login(owner)
+
+        page = self.client.get(
+            reverse('clubs:access_management'), {'scope_org': self.organization_a.pk}
+        )
+        self.assertIn(
+            other_manager.pk,
+            set(page.context['organization_manager_candidates'].values_list('pk', flat=True)),
+        )
+        response = self.client.post(
+            reverse('clubs:organization_manager_add', args=[self.organization_a.pk]),
+            {'user_id': other_manager.pk},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(OrganizationMembership.objects.filter(
+            user=other_manager, organization=self.organization_a,
+            role='manager', is_active=True,
+        ).exists())
+
     def test_platform_owner_can_create_manager_for_existing_organization(self):
         owner = User.objects.create_user(
             phone='09120000048', password='test-pass', is_super_manager=True
