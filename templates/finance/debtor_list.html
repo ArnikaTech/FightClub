@@ -42,7 +42,7 @@
                             <span>{{ s.club.name }}</span>
                             <button type="button"
                                     class="btn btn-sm btn-outline-danger debt-months-btn"
-                                    style="padding:2px 7px;font-size:0.75rem;"
+                                    style="padding:2px 7px;font-size:0.75rem;background:#ff4d2e !important;border-color:#ff4d2e !important;color:#fff !important;"
                                     onclick="event.stopPropagation(); event.preventDefault(); openDebtMonthsModal(this)"
                                     data-student-name="{{ s.user.get_full_name|escape }}"
                                     data-months="{{ s.unpaid_months|join:'|' }}"
