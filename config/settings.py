@@ -64,6 +64,7 @@ MIDDLEWARE = [
 # Brute-force protection for the custom phone / national-code login form.
 AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = 0.25  # 15 minutes
+AXES_LOCKOUT_CALLABLE = 'apps.accounts.views.login_lockout_response'
 AXES_LOCKOUT_PARAMETERS = [['ip_address', 'username']]
 AXES_RESET_ON_SUCCESS = True
 

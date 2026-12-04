@@ -1,6 +1,6 @@
 from datetime import time
 
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
 from apps.accounts.models import User
@@ -35,6 +35,15 @@ class LoginRateLimitTests(TestCase):
             'username': self.user.national_code, 'password': 'Strong-pass-123',
         })
         self.assertRedirects(response, reverse('accounts:dashboard'), fetch_redirect_response=False)
+
+    def test_lockout_uses_branded_page_and_retry_after_header(self):
+        from apps.accounts.views import login_lockout_response
+
+        response = login_lockout_response(RequestFactory().post(self.login_url))
+
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response['Retry-After'], '900')
+        self.assertContains(response, 'ورود فعلاً متوقف شده', status_code=429)
 
     def test_repeated_bad_passwords_are_blocked(self):
         for _ in range(3):

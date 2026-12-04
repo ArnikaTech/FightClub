@@ -115,6 +115,13 @@ class OrganizationRegistrationView(View):
         return redirect('accounts:dashboard')
 
 
+def login_lockout_response(request, original_response=None, credentials=None):
+    """Render a friendly, non-enumerating response when Axes blocks a login."""
+    response = render(request, 'accounts/login_locked.html', status=429)
+    response['Retry-After'] = '900'
+    return response
+
+
 class LoginView(View):
     def get(self, request):
         if request.user.is_authenticated:

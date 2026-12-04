@@ -1,0 +1,169 @@
+{% extends 'base.html' %}
+
+{% block title %}توقف موقت ورود | باشگاه ستاره‌ها{% endblock %}
+
+{% block extra_css %}
+<style>
+    .lockout-page {
+        --lockout-accent: #ff6548;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        padding: 28px 16px;
+        overflow: hidden;
+        position: relative;
+        background:
+            radial-gradient(ellipse at 16% 18%, rgba(255, 101, 72, .17), transparent 36%),
+            radial-gradient(ellipse at 88% 82%, rgba(88, 109, 232, .18), transparent 34%),
+            #101522;
+        color: #f7f8fc;
+    }
+    .lockout-orb {
+        position: absolute;
+        width: 260px;
+        height: 260px;
+        border: 1px solid rgba(255,255,255,.07);
+        border-radius: 50%;
+        pointer-events: none;
+    }
+    .lockout-orb::before, .lockout-orb::after {
+        content: "";
+        position: absolute;
+        inset: 22px;
+        border: 1px solid rgba(255,255,255,.045);
+        border-radius: inherit;
+    }
+    .lockout-orb::after { inset: 48px; }
+    .lockout-orb-one { top: -130px; right: -90px; }
+    .lockout-orb-two { bottom: -170px; left: -100px; width: 340px; height: 340px; }
+    .lockout-card {
+        width: min(100%, 510px);
+        position: relative;
+        z-index: 1;
+        padding: clamp(26px, 6vw, 48px);
+        border: 1px solid rgba(255,255,255,.11);
+        border-radius: 28px;
+        background: linear-gradient(145deg, rgba(35,41,57,.96), rgba(24,29,42,.96));
+        box-shadow: 0 28px 90px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.06);
+        text-align: center;
+        animation: lockout-appear .55s ease-out both;
+    }
+    @keyframes lockout-appear { from { opacity: 0; transform: translateY(16px) scale(.985); } to { opacity: 1; transform: none; } }
+    .lockout-icon-wrap {
+        width: 94px;
+        height: 94px;
+        margin: 0 auto 22px;
+        display: grid;
+        place-items: center;
+        position: relative;
+        border-radius: 28px;
+        color: #ff9b83;
+        background: linear-gradient(145deg, rgba(255,101,72,.2), rgba(255,101,72,.06));
+        border: 1px solid rgba(255,139,112,.25);
+        box-shadow: 0 12px 36px rgba(255,82,58,.12);
+    }
+    .lockout-icon-wrap::after {
+        content: "";
+        position: absolute;
+        inset: -8px;
+        border: 1px solid rgba(255,139,112,.13);
+        border-radius: 34px;
+    }
+    .lockout-icon-wrap i { font-size: 42px; line-height: 1; }
+    .lockout-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 12px;
+        border: 1px solid rgba(255,139,112,.2);
+        border-radius: 999px;
+        color: #ffae9a;
+        background: rgba(255,101,72,.08);
+        font-size: .78rem;
+        font-weight: 700;
+    }
+    .lockout-card h1 { margin: 17px 0 10px; font-size: clamp(1.45rem, 5vw, 1.9rem); font-weight: 800; }
+    .lockout-lead { margin: 0 auto; max-width: 370px; color: #b9bfcc; line-height: 1.95; font-size: .96rem; }
+    .lockout-wait {
+        margin: 26px 0 18px;
+        padding: 17px 18px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        border: 1px solid rgba(255,255,255,.075);
+        border-radius: 18px;
+        background: rgba(255,255,255,.035);
+        text-align: right;
+    }
+    .lockout-wait-icon {
+        flex: 0 0 44px;
+        height: 44px;
+        display: grid;
+        place-items: center;
+        border-radius: 14px;
+        color: #ffd18b;
+        background: rgba(255,191,92,.11);
+        font-size: 20px;
+    }
+    .lockout-wait strong { display: block; margin-bottom: 3px; color: #f6f7fb; font-size: .92rem; }
+    .lockout-wait span { display: block; color: #aeb5c4; font-size: .82rem; line-height: 1.8; }
+    .lockout-security-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        margin: 0 2px 24px;
+        color: #969eae;
+        text-align: right;
+        font-size: .79rem;
+        line-height: 1.9;
+    }
+    .lockout-security-note i { color: #8293ca; margin-top: 3px; }
+    .lockout-actions { display: grid; gap: 11px; }
+    .lockout-primary, .lockout-secondary {
+        min-height: 49px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        border-radius: 14px;
+        text-decoration: none;
+        font-weight: 700;
+        transition: transform .18s ease, filter .18s ease, background .18s ease;
+    }
+    .lockout-primary { color: #fff; background: linear-gradient(110deg, #f05b43, #d93d35); box-shadow: 0 9px 22px rgba(222,66,53,.2); }
+    .lockout-primary:hover { color: #fff; filter: brightness(1.08); transform: translateY(-1px); }
+    .lockout-secondary { color: #c6ccda; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.09); }
+    .lockout-secondary:hover { color: #fff; background: rgba(255,255,255,.07); }
+    .lockout-foot { margin: 22px 0 0; color: #737d90; font-size: .75rem; }
+    @media (prefers-reduced-motion: reduce) { .lockout-card { animation: none; } *, *::before, *::after { scroll-behavior: auto !important; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="lockout-page" role="main">
+    <div class="lockout-orb lockout-orb-one" aria-hidden="true"></div>
+    <div class="lockout-orb lockout-orb-two" aria-hidden="true"></div>
+    <section class="lockout-card" aria-labelledby="lockout-title">
+        <div class="lockout-icon-wrap" aria-hidden="true"><i class="bi bi-shield-lock-fill"></i></div>
+        <div class="lockout-eyebrow"><i class="bi bi-exclamation-circle-fill"></i> توقف امنیتی موقت</div>
+        <h1 id="lockout-title">ورود فعلاً متوقف شده</h1>
+        <p class="lockout-lead">چند بار اطلاعات ورود اشتباه وارد شده است. برای محافظت از حساب‌ها، تلاش برای ورود موقتاً محدود شده است.</p>
+
+        <div class="lockout-wait">
+            <div class="lockout-wait-icon" aria-hidden="true"><i class="bi bi-hourglass-split"></i></div>
+            <div>
+                <strong>کمی بعد دوباره امتحان کنید</strong>
+                <span>محدودیت معمولاً پس از حدود ۱۵ دقیقه برداشته می‌شود. تلاش‌های پی‌درپی ممکن است زمان انتظار را تمدید کند.</span>
+            </div>
+        </div>
+
+        <p class="lockout-security-note"><i class="bi bi-info-circle-fill" aria-hidden="true"></i><span>برای حفظ امنیت، جزئیات تلاش‌های ورود نمایش داده نمی‌شود. اگر این محدودیت برای شما غیرمنتظره است، با پشتیبانی باشگاه تماس بگیرید.</span></p>
+
+        <div class="lockout-actions">
+            <a class="lockout-primary" href="{% url 'accounts:login' %}"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> بازگشت به صفحهٔ ورود</a>
+            <a class="lockout-secondary" href="{% url 'accounts:landing' %}"><i class="bi bi-house-door" aria-hidden="true"></i> بازگشت به صفحهٔ اصلی</a>
+        </div>
+        <p class="lockout-foot">محافظت از حساب شما برای ما مهم است.</p>
+    </section>
+</main>
+{% endblock %}
