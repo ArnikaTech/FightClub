@@ -16,7 +16,7 @@
         <div class="login-header">
             <div class="icon-circle"><i class="bi bi-shield-fill"></i></div>
             <h2>ورود به باشگاه</h2>
-            <p>برای ادامه شمارهٔ همراه و گذرواژه را وارد کنید</p>
+            <p>برای ادامه شمارهٔ همراه یا کد ملی و گذرواژه را وارد کنید</p>
         </div>
         
         {% if messages %}
@@ -33,7 +33,7 @@
         <form method="post">
             {% csrf_token %}
             <div class="login-input-group">
-                <input type="text" name="username" class="input-glass" placeholder="شمارهٔ همراه" required>
+                <input type="text" name="username" class="input-glass" placeholder="شمارهٔ همراه یا کد ملی" required>
                 <span class="input-icon"><i class="bi bi-phone"></i></span>
             </div>
             <div class="login-input-group">
