@@ -1,6 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.generic import TemplateView, ListView, DetailView, View
 from django.contrib.auth import login, logout, authenticate, update_session_auth_hash
+from axes.handlers.proxy import AxesProxyHandler
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib import messages
 from django.contrib.messages import get_messages
@@ -88,6 +89,14 @@ class LoginView(View):
             auth_identifier = account.phone
         except User.DoesNotExist:
             auth_identifier = identifier
+
+        credentials = {'username': auth_identifier}
+        # Check the lockout state at the view boundary as well as in the
+        # authentication backend. This ensures the custom login flow never
+        # falls through to another backend after an account/IP is locked.
+        if AxesProxyHandler.is_locked(request, credentials):
+            return login_lockout_response(request, credentials=credentials)
+
         user = authenticate(request, username=auth_identifier, password=password)
         if user:
             login(request, user)

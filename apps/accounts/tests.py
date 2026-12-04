@@ -46,11 +46,12 @@ class LoginRateLimitTests(TestCase):
         self.assertContains(response, 'ورود فعلاً متوقف شده', status_code=429)
 
     def test_repeated_bad_passwords_are_blocked(self):
-        for _ in range(3):
+        for attempt_number in range(1, 4):
             response = self.client.post(self.login_url, {
                 'username': self.user.phone, 'password': 'wrong-password',
             })
-            self.assertEqual(response.status_code, 200)
+            expected_status = 429 if attempt_number == 3 else 200
+            self.assertEqual(response.status_code, expected_status)
 
         response = self.client.post(self.login_url, {
             'username': self.user.phone, 'password': 'Strong-pass-123',
