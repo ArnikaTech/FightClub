@@ -133,17 +133,27 @@ class StudentListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         count_queryset = managed_students_for(self.request.user)
         if status == 'inactive':
             count_queryset = count_queryset.filter(is_active=False)
-            context['student_count_label'] = 'هنرجویان غیرفعال'
+            context['student_count_label'] = 'هنرجوی غیرفعال'
         elif status == 'all':
-            context['student_count_label'] = 'همهٔ هنرجویان'
+            context['student_count_label'] = 'هنرجو در مجموع'
         else:
             count_queryset = count_queryset.filter(is_active=True)
-            context['student_count_label'] = 'هنرجویان فعال'
+            context['student_count_label'] = 'هنرجوی فعال'
         context['student_count'] = count_queryset.distinct().count()
+        context['filtered_student_count'] = self.object_list.count()
 
         # محاسبه ماه‌های پرداخت‌نشده هنرجویان همین صفحه
         page_students = list(context['students'])
         student_ids = [student.id for student in page_students]
+        active_enrollments = Enrollment.objects.filter(
+            student_id__in=student_ids, is_active=True, student__is_active=True,
+        ).select_related('shift').order_by('student_id', '-enrolled_at', '-pk')
+        first_shift = {}
+        for enrollment in active_enrollments:
+            first_shift.setdefault(enrollment.student_id, enrollment.shift.name)
+        for student in page_students:
+            student.current_active_shift = first_shift.get(student.id)
+
         enrollments = Enrollment.objects.filter(
             student_id__in=student_ids,
             is_active=True,
