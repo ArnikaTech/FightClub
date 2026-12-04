@@ -3,29 +3,131 @@
 
 {% block title %}گزارش مالی | {{ site_settings.gym_name }}{% endblock %}
 
+{% block extra_css %}
+<style>
+    .finance-report-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .finance-period-form { display:flex; align-items:center; gap:8px; }
+    .finance-period-form select { min-width:150px; height:42px; padding:0 12px; border:1px solid var(--border-glass); border-radius:12px; background:var(--input-bg); color:var(--text-primary); }
+    .finance-panel { margin-top:20px; padding:20px; border:1px solid var(--border-glass); border-radius:18px; background:var(--card-bg, var(--input-bg)); }
+    .finance-panel-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px; }
+    .finance-panel-title { margin:0; color:var(--text-primary); font-size:1.05rem; font-weight:700; }
+    .finance-panel-subtitle { margin:5px 0 0; color:var(--text-muted); font-size:.82rem; }
+    .finance-legend { display:flex; align-items:center; gap:14px; color:var(--text-secondary); font-size:.8rem; white-space:nowrap; }
+    .finance-legend span { display:inline-flex; align-items:center; gap:6px; }
+    .finance-legend i { width:9px; height:9px; border-radius:3px; display:inline-block; }
+    .finance-chart-scroll { overflow-x:auto; padding:8px 0 3px; }
+    .finance-chart { min-width:{{ chart_min_width }}px; height:190px; display:flex; align-items:stretch; gap:8px; border-bottom:1px solid var(--border-glass); }
+    .finance-month { flex:1 0 34px; min-width:34px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:8px; }
+    .finance-bars { height:150px; width:100%; display:flex; align-items:flex-end; justify-content:center; gap:4px; }
+    .finance-bar { width:min(15px, 40%); min-height:0; border-radius:5px 5px 2px 2px; transition:filter .15s ease; }
+    .finance-bar:hover { filter:brightness(1.18); }
+    .finance-bar-income { background:linear-gradient(180deg,#35c994,#158b69); }
+    .finance-bar-expense { background:linear-gradient(180deg,#ff806b,#d94f48); }
+    .finance-month-label { min-height:20px; color:var(--text-muted); font-size:.68rem; white-space:nowrap; direction:ltr; }
+    .finance-chart-empty { min-height:190px; display:grid; place-items:center; color:var(--text-muted); }
+    .finance-category-list { display:grid; gap:14px; }
+    .finance-category-row { display:grid; gap:7px; }
+    .finance-category-meta { display:flex; justify-content:space-between; gap:10px; color:var(--text-secondary); font-size:.84rem; }
+    .finance-category-meta strong { color:var(--text-primary); font-weight:700; }
+    .finance-category-track { height:8px; overflow:hidden; border-radius:99px; background:var(--border-glass); }
+    .finance-category-fill { height:100%; border-radius:inherit; background:linear-gradient(90deg,#ff806b,#d94f48); }
+    .finance-empty { padding:22px 12px; text-align:center; color:var(--text-muted); font-size:.88rem; }
+    .finance-section-grid { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr); gap:16px; }
+    @media(max-width:760px) {
+        .finance-section-grid { grid-template-columns:1fr; }
+        .finance-panel { padding:16px; }
+        .finance-panel-head { flex-direction:column; }
+        .finance-legend { font-size:.76rem; }
+        .finance-report-toolbar { width:100%; }
+        .finance-period-form { width:100%; }
+        .finance-period-form select { flex:1; }
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="dashboard-layout">
     {% include 'partials/_sidebar.html' %}{% include 'partials/_mobile_nav.html' %}
     <main class="dashboard-main">
         {% include 'partials/_notif_bar.html' %}
-        
-        
         <div class="page-header animate__animated animate__fadeIn">
-            <div><h1 class="page-title">📊 گزارش مالی</h1></div>
-            <div style="display:flex;gap:8px;">
-                <a href="{% url 'finance:expense_list' %}" class="btn-add" style="background: var(--input-bg); border: 1px solid var(--border-glass); color: var(--text-secondary);">
+            <div><h1 class="page-title">گزارش مالی</h1></div>
+            <div class="finance-report-toolbar">
+                <form method="get" class="finance-period-form">
+                    <label class="visually-hidden" for="finance-period">بازه گزارش</label>
+                    <select id="finance-period" name="period" onchange="this.form.submit()">
+                        <option value="6" {% if period_months == 6 %}selected{% endif %}>۶ ماه اخیر</option>
+                        <option value="12" {% if period_months == 12 %}selected{% endif %}>۱۲ ماه اخیر</option>
+                        <option value="24" {% if period_months == 24 %}selected{% endif %}>۲۴ ماه اخیر</option>
+                    </select>
+                </form>
+                <a href="{% url 'finance:expense_list' %}" class="btn-add" style="background:var(--input-bg);border:1px solid var(--border-glass);color:var(--text-secondary);">
                     <i class="bi bi-cash-stack"></i><span class="btn-add-text">پرداختی‌ها</span>
                 </a>
-                <a href="{% url 'finance:payment_list' %}" class="btn-add" style="background: var(--input-bg); border: 1px solid var(--border-glass); color: var(--text-secondary);">
+                <a href="{% url 'finance:payment_list' %}" class="btn-add" style="background:var(--input-bg);border:1px solid var(--border-glass);color:var(--text-secondary);">
                     <i class="bi bi-cash"></i><span class="btn-add-text">دریافتی‌ها</span>
                 </a>
             </div>
         </div>
-        
+
         <div class="stats-grid">
-            <div class="stat-card"><div class="stat-icon green"><i class="bi bi-cash"></i></div><div class="stat-value">{{ total_income|intcomma }}</div><div class="stat-label">کل دریافتی (تومان)</div></div>
-            <div class="stat-card"><div class="stat-icon red"><i class="bi bi-cash-stack"></i></div><div class="stat-value">{{ total_expense|intcomma }}</div><div class="stat-label">کل پرداختی (تومان)</div></div>
-            <div class="stat-card"><div class="stat-icon {% if balance >= 0 %}blue{% else %}red{% endif %}"><i class="bi bi-wallet2"></i></div><div class="stat-value">{{ balance|intcomma }}</div><div class="stat-label">موجودی</div></div>
+            <div class="stat-card"><div class="stat-icon green"><i class="bi bi-arrow-down-left-circle"></i></div><div class="stat-value">{{ total_income|intcomma }}</div><div class="stat-label">دریافتی بازه (تومان)</div></div>
+            <div class="stat-card"><div class="stat-icon red"><i class="bi bi-arrow-up-right-circle"></i></div><div class="stat-value">{{ total_expense|intcomma }}</div><div class="stat-label">هزینهٔ بازه (تومان)</div></div>
+            <div class="stat-card"><div class="stat-icon {% if balance >= 0 %}blue{% else %}red{% endif %}"><i class="bi bi-wallet2"></i></div><div class="stat-value">{{ balance|intcomma }}</div><div class="stat-label">خالص بازه (تومان)</div></div>
+            <div class="stat-card"><div class="stat-icon red"><i class="bi bi-hourglass-split"></i></div><div class="stat-value">{{ unpaid_due_amount|intcomma }}</div><div class="stat-label">شهریهٔ وصول‌نشده · {{ unpaid_due_count }} مورد</div></div>
+        </div>
+
+        <div class="finance-section-grid">
+            <section class="finance-panel" aria-labelledby="monthly-chart-title">
+                <div class="finance-panel-head">
+                    <div>
+                        <h2 class="finance-panel-title" id="monthly-chart-title">روند ماهانه</h2>
+                        <p class="finance-panel-subtitle">مقایسهٔ دریافتی و هزینه به تومان</p>
+                    </div>
+                    <div class="finance-legend" aria-label="راهنمای نمودار">
+                        <span><i style="background:#25ad82"></i>دریافتی</span>
+                        <span><i style="background:#e96758"></i>هزینه</span>
+                    </div>
+                </div>
+                {% if total_income or total_expense %}
+                <div class="finance-chart-scroll" role="img" aria-label="نمودار مقایسهٔ ماهانهٔ دریافتی و هزینه">
+                    <div class="finance-chart">
+                        {% for month in chart_months %}
+                        <div class="finance-month">
+                            <div class="finance-bars">
+                                <div class="finance-bar finance-bar-income" style="height:{{ month.income_height }}%;" title="دریافتی {{ month.income|intcomma }} تومان"></div>
+                                <div class="finance-bar finance-bar-expense" style="height:{{ month.expense_height }}%;" title="هزینه {{ month.expense|intcomma }} تومان"></div>
+                            </div>
+                            <span class="finance-month-label">{{ month.label }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% else %}
+                <div class="finance-chart-empty">در این بازه هنوز تراکنشی ثبت نشده است.</div>
+                {% endif %}
+            </section>
+
+            <section class="finance-panel" aria-labelledby="expense-category-title">
+                <div class="finance-panel-head">
+                    <div>
+                        <h2 class="finance-panel-title" id="expense-category-title">ترکیب هزینه‌ها</h2>
+                        <p class="finance-panel-subtitle">تفکیک هزینه بر اساس دسته در همین بازه</p>
+                    </div>
+                </div>
+                {% if expense_categories %}
+                <div class="finance-category-list">
+                    {% for category in expense_categories %}
+                    <div class="finance-category-row">
+                        <div class="finance-category-meta"><span>{{ category.label }}</span><strong>{{ category.total|intcomma }} تومان · {{ category.percentage }}٪</strong></div>
+                        <div class="finance-category-track"><div class="finance-category-fill" style="width:{{ category.percentage }}%;"></div></div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="finance-empty">در این بازه هزینه‌ای ثبت نشده است.</div>
+                {% endif %}
+            </section>
         </div>
     </main>
 </div>

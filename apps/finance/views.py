@@ -2,6 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.views.generic import ListView, TemplateView, View
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib import messages
+from django.db import transaction
 from django.db.models import F, Q, Sum
 
 import jdatetime
@@ -245,13 +246,85 @@ class ReportView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         user = self.request.user
-        
-        total_income = visible_payments_for(user).aggregate(s=Sum('amount'))['s'] or 0
-        total_expense = managed_expenses_for(user).aggregate(s=Sum('amount'))['s'] or 0
-        
-        context['total_income'] = total_income
-        context['total_expense'] = total_expense
-        context['balance'] = total_income - total_expense
+        try:
+            period_months = int(self.request.GET.get('period', 12))
+        except (TypeError, ValueError):
+            period_months = 12
+        if period_months not in (6, 12, 24):
+            period_months = 12
+
+        payments = visible_payments_for(user)
+        expenses = managed_expenses_for(user)
+        today = jdatetime.date.today()
+        month_starts = []
+        for offset in range(period_months - 1, -1, -1):
+            month_index = today.year * 12 + today.month - 1 - offset
+            year, month_zero_based = divmod(month_index, 12)
+            month_starts.append(jdatetime.date(year, month_zero_based + 1, 1))
+
+        chart_months = []
+        for index, month_start in enumerate(month_starts):
+            if index + 1 < len(month_starts):
+                next_month = month_starts[index + 1]
+            else:
+                next_year, next_month_number = (month_start.year + 1, 1) if month_start.month == 12 else (month_start.year, month_start.month + 1)
+                next_month = jdatetime.date(next_year, next_month_number, 1)
+
+            month_income = payments.filter(
+                payment_date__gte=month_start,
+                payment_date__lt=next_month,
+            ).aggregate(total=Sum('amount'))['total'] or 0
+            month_expense = expenses.filter(
+                expense_date__gte=month_start,
+                expense_date__lt=next_month,
+            ).aggregate(total=Sum('amount'))['total'] or 0
+            chart_months.append({
+                'label': f'{month_start.year}/{month_start.month:02d}',
+                'income': month_income,
+                'expense': month_expense,
+            })
+
+        total_income = sum((month['income'] for month in chart_months), 0)
+        total_expense = sum((month['expense'] for month in chart_months), 0)
+        chart_max = max(
+            (max(month['income'], month['expense']) for month in chart_months),
+            default=0,
+        )
+        for month in chart_months:
+            month['income_height'] = round(month['income'] / chart_max * 100, 1) if chart_max else 0
+            month['expense_height'] = round(month['expense'] / chart_max * 100, 1) if chart_max else 0
+
+        expense_categories = []
+        category_totals = expenses.filter(
+            expense_date__gte=month_starts[0],
+            expense_date__lt=(
+                jdatetime.date(today.year + 1, 1, 1)
+                if today.month == 12
+                else jdatetime.date(today.year, today.month + 1, 1)
+            ),
+        ).values('category').annotate(total=Sum('amount')).order_by('-total')
+        category_labels = dict(Expense.CATEGORY_CHOICES)
+        for row in category_totals:
+            expense_categories.append({
+                'label': category_labels.get(row['category'], row['category']),
+                'total': row['total'],
+                'percentage': round(row['total'] / total_expense * 100, 1) if total_expense else 0,
+            })
+
+        unpaid_dues = FeeDue.objects.filter(
+            student__in=managed_students_for(user), is_paid=False,
+        )
+        context.update({
+            'period_months': period_months,
+            'chart_months': chart_months,
+            'chart_min_width': max(period_months * 58, 420),
+            'expense_categories': expense_categories,
+            'total_income': total_income,
+            'total_expense': total_expense,
+            'balance': total_income - total_expense,
+            'unpaid_due_amount': unpaid_dues.aggregate(total=Sum('amount'))['total'] or 0,
+            'unpaid_due_count': unpaid_dues.count(),
+        })
         return context
 
 
@@ -273,24 +346,40 @@ class FeeAddView(LoginRequiredMixin, UserPassesTestMixin, View):
             except:
                 pass
 
-        FeeDue.objects.update_or_create(
-            student=student,
-            month=month,
-            defaults={
-                'amount': int(amount) if amount else 0,
-                'is_paid': True,
-                'paid_at': paid_at or jdatetime.date.today()
-            }
-        )
-
-        Payment.objects.create(
-            student=student,
-            amount=int(amount) if amount else 0,
-            payment_date=paid_at or jdatetime.date.today(),
-            month=month,
-            method='cash',
-            description=f'شهریه {month}'
-        )
+        amount_value = int(amount) if amount else 0
+        payment_date = paid_at or jdatetime.date.today()
+        description = f'شهریه {month}'
+        with transaction.atomic():
+            FeeDue.objects.update_or_create(
+                student=student,
+                month=month,
+                defaults={
+                    'amount': amount_value,
+                    'is_paid': True,
+                    'paid_at': payment_date,
+                },
+            )
+            # Re-submitting the fee form updates its matching receipt rather
+            # than creating duplicate income rows for the same student/month.
+            payment = Payment.objects.filter(
+                student=student,
+                month=month,
+                method='cash',
+                description=description,
+            ).order_by('-pk').first()
+            if payment:
+                payment.amount = amount_value
+                payment.payment_date = payment_date
+                payment.save(update_fields=['amount', 'payment_date'])
+            else:
+                Payment.objects.create(
+                    student=student,
+                    amount=amount_value,
+                    payment_date=payment_date,
+                    month=month,
+                    method='cash',
+                    description=description,
+                )
 
         messages.success(request, f'شهریه {month} ثبت شد')
         return redirect('students:student_detail', pk=student.pk)

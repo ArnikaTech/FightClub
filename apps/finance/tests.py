@@ -196,3 +196,62 @@ class FinanceTenantAccessTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+
+    def test_report_summarizes_selected_period_and_managed_scope(self):
+        today = jdatetime.date.today()
+        Payment.objects.create(
+            student=self.student,
+            amount=125000,
+            payment_date=today,
+            month=f'{today.year}/{today.month:02d}',
+        )
+        Expense.objects.create(
+            club=self.club_a,
+            title='هزینه گزارش',
+            amount=25000,
+            expense_date=today,
+            category='rent',
+        )
+        FeeDue.objects.create(
+            student=self.student,
+            month=f'{today.year}/{today.month:02d}',
+            amount=50000,
+            is_paid=False,
+        )
+        self.client.force_login(self.manager_a)
+
+        response = self.client.get(reverse('finance:report'), {'period': '6'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['total_income'], 125000)
+        self.assertEqual(response.context['total_expense'], 25000)
+        self.assertEqual(response.context['balance'], 100000)
+        self.assertEqual(response.context['unpaid_due_amount'], 50000)
+        self.assertEqual(response.context['period_months'], 6)
+        self.assertEqual(len(response.context['chart_months']), 6)
+        self.assertEqual(response.context['expense_categories'][0]['total'], 25000)
+
+    def test_reposting_fee_updates_its_receipt_instead_of_duplicating_income(self):
+        today = jdatetime.date.today()
+        month = f'{today.year}/{today.month:02d}'
+        paid_at = f'{today.year}/{today.month:02d}/{today.day:02d}'
+        self.client.force_login(self.manager_a)
+        payment_count_before = Payment.objects.count()
+        post_data = {'month': month, 'amount': '80000', 'paid_at': paid_at}
+
+        first_response = self.client.post(
+            reverse('finance:fee_add', args=[self.student.pk]), post_data
+        )
+        second_response = self.client.post(
+            reverse('finance:fee_add', args=[self.student.pk]), post_data
+        )
+
+        self.assertEqual(first_response.status_code, 302)
+        self.assertEqual(second_response.status_code, 302)
+        self.assertEqual(Payment.objects.count(), payment_count_before + 1)
+        self.assertEqual(
+            Payment.objects.filter(
+                student=self.student, month=month, description=f'شهریه {month}'
+            ).count(),
+            1,
+        )
