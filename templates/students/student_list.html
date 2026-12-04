@@ -14,12 +14,13 @@
         
         <div class="page-header animate__animated animate__fadeIn">
             <div>
-                <h1 class="page-title">هنرجویان</h1>
-                {% if request.GET.search or request.GET.club or request.GET.sport or request.GET.belt or request.GET.insurance %}
-                <div class="student-filter-count" style="font-size:0.82rem;font-weight:400;color:var(--text-muted);margin-top:3px;">آمار: {{ filtered_student_count }} هنرجو</div>
-                {% else %}
-                <div class="student-filter-count" style="font-size:0.82rem;font-weight:400;color:var(--text-muted);margin-top:3px;">{{ student_count }} {{ student_count_label }}</div>
-                {% endif %}
+                <h1 class="page-title">هنرجوها
+                    {% if request.GET.search or request.GET.club or request.GET.sport or request.GET.belt or request.GET.insurance %}
+                    <span class="student-filter-count" style="font-size:0.82rem;font-weight:400;color:var(--text-muted);">صافی: {{ filtered_student_count }} {% if request.GET.status == 'inactive' %}هنرجوی غیرفعال{% elif request.GET.status == 'all' %}هنرجو{% else %}هنرجوی فعال{% endif %}</span>
+                    {% else %}
+                    <span style="font-size:0.82rem;font-weight:400;color:var(--text-muted);">{{ student_count }} {{ student_count_label }}</span>
+                    {% endif %}
+                </h1>
             </div>
             <div style="display:flex;gap:8px;">
                 <a href="{% url 'students:student_add' %}" class="btn-add">
@@ -87,8 +88,8 @@
                         <div class="coach-meta-page" style="margin-top:4px;">
                             {% if s.unpaid_month_count %}
                             <button type="button"
-                                    class="btn btn-sm debt-months-btn"
-                                    style="padding:2px 7px;font-size:0.75rem;background:#fff1f0;color:#7f1d1d;border:1px solid #b42318;font-weight:600;"
+                                    class="btn btn-sm btn-outline-danger debt-months-btn"
+                                    style="padding:2px 7px;font-size:0.75rem;color:#fff !important;text-shadow:0 1px 2px rgba(0,0,0,.45);"
                                     onclick="event.stopPropagation(); event.preventDefault(); openDebtMonthsModal(this)"
                                     data-student-name="{{ s.user.get_full_name|escape }}"
                                     data-months="{{ s.unpaid_months|join:'|' }}"
@@ -101,7 +102,7 @@
                             {% if days is not None %}
                             {% if days <= 7 %}<span style="color:#ff9800;"><span class="status-dot" style="background:#ff9800;"></span> بیمه {{ days }} روز</span>
                             {% else %}<span style="color:#34c759;"><span class="status-dot active"></span> بیمه {{ days }} روز</span>{% endif %}
-                            {% else %}<span style="color:var(--primary);"><span class="status-dot" style="background:var(--primary);"></span> بیمه منقضی</span>{% endif %}
+                            {% else %}<span style="color:#ffb4a8;font-weight:500;"><span class="status-dot" style="background:#ffb4a8;"></span> بیمه منقضی</span>{% endif %}
                             {% endwith %}
                         </div>
                     </div>
