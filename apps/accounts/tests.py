@@ -287,44 +287,19 @@ class DashboardOverviewTests(TestCase):
 
 
 class OrganizationRegistrationTests(TestCase):
-    def test_manager_can_register_and_owns_only_new_organization(self):
-        response = self.client.post(reverse('accounts:organization_register'), {
+    def test_registration_page_is_unavailable_and_not_linked_from_login(self):
+        registration_path = '/accounts/register/organization/'
+        self.assertEqual(self.client.get(registration_path).status_code, 404)
+        self.assertEqual(self.client.post(registration_path, {
             'first_name': 'ندا', 'last_name': 'آزادی', 'phone': '09129999991',
-            'organization_name': 'مجموعه تازه', 'password': 'secure-pass-123',
-            'password_confirm': 'secure-pass-123',
-        })
-        self.assertRedirects(response, reverse('accounts:dashboard'))
-        user = User.objects.get(phone='09129999991')
-        membership = user.organization_memberships.get()
-        self.assertEqual(membership.organization.name, 'مجموعه تازه')
-        self.assertEqual(membership.role, 'manager')
-        self.assertTrue(membership.is_active)
-        self.assertTrue(user.is_club_manager)
-        self.assertEqual(int(response.wsgi_request.user.pk), user.pk)
+            'organization_name': 'مجموعه غیرفعال', 'password': 'secure-pass-123',
+        }).status_code, 404)
+        self.assertFalse(User.objects.filter(phone='09129999991').exists())
+        self.assertFalse(Organization.objects.filter(name='مجموعه غیرفعال').exists())
+        self.assertNotContains(self.client.get(reverse('accounts:login')), 'ثبت‌نام مدیریت مجموعه')
 
-    def test_registration_rejects_existing_phone_without_creating_organization(self):
-        User.objects.create_user(phone='09129999992', password='old-pass', first_name='الف', last_name='ب')
-        response = self.client.post(reverse('accounts:organization_register'), {
-            'first_name': 'ندا', 'last_name': 'آزادی', 'phone': '09129999992',
-            'organization_name': 'مجموعه تکراری', 'password': 'secure-pass-123',
-            'password_confirm': 'secure-pass-123',
-        })
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(Organization.objects.filter(name='مجموعه تکراری').exists())
-        self.assertFalse(response.wsgi_request.user.is_authenticated)
 
-    def test_new_organization_is_shown_in_dashboard_and_notice_does_not_leak_to_login(self):
-        response = self.client.post(reverse('accounts:organization_register'), {
-            'first_name': 'ندا', 'last_name': 'آزادی', 'phone': '09129999994',
-            'organization_name': 'آکادمی آفتاب', 'password': 'secure-pass-123',
-            'password_confirm': 'secure-pass-123',
-        }, follow=True)
-        self.assertContains(response, 'به مجموعهٔ <span>آکادمی آفتاب</span> خوش آمدید')
-        self.assertEqual(response.context['primary_role_label'], 'مدیر مجموعه')
-        self.client.get(reverse('accounts:logout'))
-        response = self.client.get(reverse('accounts:login'))
-        self.assertNotContains(response, 'مجموعهٔ «آکادمی آفتاب» ساخته شد')
-
+class ProfileRoleProtectionTests(TestCase):
     def test_platform_owner_cannot_assign_business_roles_from_profile(self):
         owner = User.objects.create_user(
             phone='09129999995', password='secure-pass-123', first_name='مالک',
@@ -338,13 +313,3 @@ class OrganizationRegistrationTests(TestCase):
         owner.refresh_from_db()
         self.assertFalse(owner.is_club_manager)
         self.assertFalse(owner.is_instructor)
-
-    def test_registration_requires_matching_strong_enough_passwords(self):
-        response = self.client.post(reverse('accounts:organization_register'), {
-            'first_name': 'ندا', 'last_name': 'آزادی', 'phone': '09129999993',
-            'organization_name': 'مجموعه نامعتبر', 'password': 'short',
-            'password_confirm': 'different',
-        })
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(User.objects.filter(phone='09129999993').exists())
-        self.assertFalse(Organization.objects.filter(name='مجموعه نامعتبر').exists())
