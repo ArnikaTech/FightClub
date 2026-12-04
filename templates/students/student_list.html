@@ -21,6 +21,7 @@
                     <span style="font-size:0.82rem;font-weight:400;color:var(--text-muted);">{{ student_count }} {{ student_count_label }}</span>
                     {% endif %}
                 </h1>
+                <div class="page-subtitle">{{ today|jformat:"%Y/%m/%d" }}</div>
             </div>
             <div style="display:flex;gap:8px;">
                 <a href="{% url 'students:student_add' %}" class="btn-add">

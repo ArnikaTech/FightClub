@@ -1,6 +1,6 @@
 from datetime import time
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.accounts.models import User
@@ -13,6 +13,40 @@ from apps.clubs.models import (
     Sport,
 )
 from apps.students.models import ClassGroup, Shift, Student, StudentClub
+
+
+@override_settings(AXES_FAILURE_LIMIT=3, AXES_COOLOFF_TIME=0.25)
+class LoginRateLimitTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            phone='09129990000', password='Strong-pass-123',
+            national_code='0012345678', first_name='Test', last_name='User',
+        )
+        self.login_url = reverse('accounts:login')
+
+    def test_phone_and_national_code_login_are_supported(self):
+        response = self.client.post(self.login_url, {
+            'username': self.user.phone, 'password': 'Strong-pass-123',
+        })
+        self.assertRedirects(response, reverse('accounts:dashboard'), fetch_redirect_response=False)
+        self.client.logout()
+
+        response = self.client.post(self.login_url, {
+            'username': self.user.national_code, 'password': 'Strong-pass-123',
+        })
+        self.assertRedirects(response, reverse('accounts:dashboard'), fetch_redirect_response=False)
+
+    def test_repeated_bad_passwords_are_blocked(self):
+        for _ in range(3):
+            response = self.client.post(self.login_url, {
+                'username': self.user.phone, 'password': 'wrong-password',
+            })
+            self.assertEqual(response.status_code, 200)
+
+        response = self.client.post(self.login_url, {
+            'username': self.user.phone, 'password': 'Strong-pass-123',
+        })
+        self.assertEqual(response.status_code, 429)
 
 
 class DashboardOverviewTests(TestCase):

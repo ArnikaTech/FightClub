@@ -126,6 +126,16 @@ class StudentListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         context['clubs'] = managed_clubs_for(self.request.user).filter(is_active=True)
         context['sports'] = Sport.objects.all()
         context['belt_choices'] = Student.BELTS
+        # Count the full authorized, status-filtered queryset, independent of pagination
+        # and of search/club/sport/belt/insurance filters.
+        status = self.request.GET.get('status', 'active')
+        count_queryset = managed_students_for(self.request.user)
+        if status == 'inactive':
+            count_queryset = count_queryset.filter(is_active=False)
+        elif status != 'all':
+            count_queryset = count_queryset.filter(is_active=True)
+        context['student_count'] = count_queryset.distinct().count()
+        context['student_count_label'] = 'همه هنرجویان' if status == 'all' else ('هنرجویان غیرفعال' if status == 'inactive' else 'هنرجویان فعال')
 
         # This is the authorized, status-filtered total, not the paginated or
         # search-filtered page currently being displayed.
@@ -960,16 +970,23 @@ class ClassGroupListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         # endpoints remain restricted to tenant managers.
         return self.request.user.is_super_manager or can_manage_clubs(self.request.user)
     
+    def get_clubs(self):
+        clubs = managed_clubs_for(self.request.user)
+        organization_id = getattr(self.request, 'active_organization_id', None)
+        if self.request.user.is_super_manager and organization_id:
+            clubs = clubs.filter(organization_id=organization_id)
+        return clubs
+
     def get_queryset(self):
-        user = self.request.user
         return ClassGroup.objects.filter(
-            club__in=managed_clubs_for(user), is_active=True
+            club__in=self.get_clubs(), is_active=True
         ).select_related('club', 'sport').distinct()
     
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['inactive_classes'] = ClassGroup.objects.filter(club__in=managed_clubs_for(self.request.user), is_active=False)    
-        context['clubs'] = managed_clubs_for(self.request.user).filter(is_active=True)
+        clubs = self.get_clubs()
+        context['inactive_classes'] = ClassGroup.objects.filter(club__in=clubs, is_active=False)
+        context['clubs'] = clubs.filter(is_active=True)
         context['sports'] = Sport.objects.all()
         return context
 

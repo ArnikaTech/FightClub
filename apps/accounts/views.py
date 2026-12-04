@@ -124,14 +124,15 @@ class LoginView(View):
     def post(self, request):
         identifier = request.POST.get('username', '').strip()
         password = request.POST.get('password')
-        user = authenticate(request, username=identifier, password=password)
-        if user is None:
-            # Preserve the previous national-code login flow for existing users.
-            try:
-                account = User.objects.get(national_code=identifier)
-                user = authenticate(request, username=account.phone, password=password)
-            except User.DoesNotExist:
-                user = None
+        # Normalize national-code logins to the account's phone before calling
+        # authenticate, so Axes sees one stable username per account and a
+        # successful national-code login is not counted as a failed attempt.
+        try:
+            account = User.objects.only('phone').get(national_code=identifier)
+            auth_identifier = account.phone
+        except User.DoesNotExist:
+            auth_identifier = identifier
+        user = authenticate(request, username=auth_identifier, password=password)
         if user:
             login(request, user)
             return redirect('accounts:dashboard')
