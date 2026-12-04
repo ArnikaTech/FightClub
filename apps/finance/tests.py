@@ -4,8 +4,8 @@ from django.urls import reverse
 import jdatetime
 
 from apps.accounts.models import User
-from apps.clubs.models import City, Club, Organization, OrganizationMembership, Province
-from apps.students.models import Student
+from apps.clubs.models import City, Club, Organization, OrganizationMembership, Province, Sport
+from apps.students.models import ClassGroup, Enrollment, Shift, Student
 from .models import Expense, FeeDue, Payment
 
 
@@ -200,8 +200,15 @@ class FinanceTenantAccessTests(TestCase):
 
     def test_report_summarizes_selected_period_and_managed_scope(self):
         today = jdatetime.date.today()
+        income_user = User.objects.create_user(
+            phone='09120000007', password='test-password',
+            first_name='هنرجوی', last_name='پرداخت‌کننده',
+        )
+        income_student = Student.objects.create(
+            user=income_user, club=self.club_a, student_code='REPORT-INCOME-001',
+        )
         Payment.objects.create(
-            student=self.student,
+            student=income_student,
             amount=125000,
             payment_date=today,
             month=f'{today.year}/{today.month:02d}',
@@ -212,6 +219,17 @@ class FinanceTenantAccessTests(TestCase):
             amount=25000,
             expense_date=today,
             category='rent',
+        )
+        sport = Sport.objects.create(name='رشته گزارش مالی')
+        class_group = ClassGroup.objects.create(
+            club=self.club_a, sport=sport, name='کلاس گزارش مالی'
+        )
+        shift = Shift.objects.create(
+            class_group=class_group, name='شیفت گزارش مالی', days='saturday',
+            start_time='09:00', end_time='10:00',
+        )
+        Enrollment.objects.create(
+            student=self.student, shift=shift, monthly_fee=50000, enrolled_at=today,
         )
         FeeDue.objects.create(
             student=self.student,
@@ -233,6 +251,37 @@ class FinanceTenantAccessTests(TestCase):
         self.assertEqual(response.context['expense_categories'][0]['total'], 25000)
         self.assertEqual(response.context['payment_methods'][0]['percentage'], 100.0)
         self.assertEqual(response.context['current_income'], 125000)
+
+    def test_month_comparison_compares_equal_elapsed_days(self):
+        today = jdatetime.date.today()
+        current_start = jdatetime.date(today.year, today.month, 1)
+        if today.month == 1:
+            previous_start = jdatetime.date(today.year - 1, 12, 1)
+        else:
+            previous_start = jdatetime.date(today.year, today.month - 1, 1)
+        previous_days = (current_start - previous_start).days
+        previous_cutoff = previous_start + jdatetime.timedelta(days=min(today.day, previous_days))
+        Payment.objects.create(
+            student=self.student, club=self.club_a, amount=2000,
+            payment_date=today, month=f'{today.year}/{today.month:02d}',
+        )
+        Payment.objects.create(
+            student=self.student, club=self.club_a, amount=1000,
+            payment_date=previous_start, month=f'{previous_start.year}/{previous_start.month:02d}',
+        )
+        if previous_cutoff < current_start:
+            Payment.objects.create(
+                student=self.student, club=self.club_a, amount=10000,
+                payment_date=previous_cutoff,
+                month=f'{previous_start.year}/{previous_start.month:02d}',
+            )
+        self.client.force_login(self.manager_a)
+
+        response = self.client.get(reverse('finance:report'), {'period': '6'})
+
+        self.assertEqual(response.context['current_income'], 2000)
+        self.assertEqual(response.context['previous_income'], 1000)
+        self.assertEqual(response.context['income_change'], 100.0)
 
     def test_manager_cannot_filter_report_to_an_unmanaged_branch(self):
         today = jdatetime.date.today()

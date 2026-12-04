@@ -383,17 +383,36 @@ class ReportView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
             })
             method_offset += percentage
 
-        current_income = chart_months[-1]['income']
-        current_expense = chart_months[-1]['expense']
-        previous_income = chart_months[-2]['income']
-        previous_expense = chart_months[-2]['expense']
+        current_month_start = jdatetime.date(today.year, today.month, 1)
+        current_month_end = today + jdatetime.timedelta(days=1)
+        if today.month == 1:
+            previous_month_start = jdatetime.date(today.year - 1, 12, 1)
+        else:
+            previous_month_start = jdatetime.date(today.year, today.month - 1, 1)
+        previous_month_days = (current_month_start - previous_month_start).days
+        comparison_days = min(today.day, previous_month_days)
+        previous_period_end = previous_month_start + jdatetime.timedelta(days=comparison_days)
+
+        current_income = payments.filter(
+            payment_date__gte=current_month_start, payment_date__lt=current_month_end,
+        ).aggregate(total=Sum('amount'))['total'] or 0
+        previous_income = payments.filter(
+            payment_date__gte=previous_month_start, payment_date__lt=previous_period_end,
+        ).aggregate(total=Sum('amount'))['total'] or 0
+        current_expense = expenses.filter(
+            expense_date__gte=current_month_start, expense_date__lt=current_month_end,
+        ).aggregate(total=Sum('amount'))['total'] or 0
+        previous_expense = expenses.filter(
+            expense_date__gte=previous_month_start, expense_date__lt=previous_period_end,
+        ).aggregate(total=Sum('amount'))['total'] or 0
 
         def percent_change(current, previous):
             if not previous:
                 return 'flat' if not current else 'new'
             return round((current - previous) / previous * 100, 1)
 
-        report_students = managed_students_for(user)
+        fee_clubs = report_clubs.filter(pk=selected_club.pk) if selected_club else report_clubs
+        report_students = managed_students_for(user).filter(is_active=True)
         if selected_club:
             report_students = report_students.filter(
                 Q(club=selected_club)
@@ -402,9 +421,66 @@ class ReportView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
                     club_memberships__is_active=True,
                     club__organization_id=F('club_memberships__club__organization_id'),
                 )
-            ).distinct()
-        unpaid_dues = FeeDue.objects.filter(
-            student__in=report_students, is_paid=False,
+            )
+        report_students = report_students.filter(
+            enrollments__is_active=True,
+            enrollments__shift__class_group__club__in=fee_clubs,
+        ).distinct()
+
+        enrollment_rows = Enrollment.objects.filter(
+            student__in=report_students,
+            is_active=True,
+            student__is_active=True,
+            shift__class_group__club__in=fee_clubs,
+        ).values_list('student_id', 'enrolled_at', 'monthly_fee')
+        enrollment_months = {}
+        current_month_index = today.year * 12 + today.month - 1
+        for student_id, enrolled_at, monthly_fee in enrollment_rows:
+            start_index = enrolled_at.year * 12 + enrolled_at.month - 1
+            if start_index <= current_month_index:
+                enrollment_months.setdefault(student_id, []).append((start_index, monthly_fee))
+
+        student_ids = list(enrollment_months)
+        all_due_months = set()
+        monthly_fee_estimates = {}
+        for student_id, enrollments in enrollment_months.items():
+            enrollments.sort(key=lambda row: row[0])
+            month_index = enrollments[0][0]
+            active_enrollment_index = 0
+            accrued_monthly_fee = 0
+            while month_index <= current_month_index:
+                while active_enrollment_index < len(enrollments) and enrollments[active_enrollment_index][0] <= month_index:
+                    accrued_monthly_fee += enrollments[active_enrollment_index][1]
+                    active_enrollment_index += 1
+                year, month_zero_based = divmod(month_index, 12)
+                month_key = f'{year}/{month_zero_based + 1:02d}'
+                pair = (student_id, month_key)
+                all_due_months.add(pair)
+                monthly_fee_estimates[pair] = accrued_monthly_fee
+                month_index += 1
+
+        paid_pairs = set()
+        if student_ids and all_due_months:
+            month_keys = {month for _, month in all_due_months}
+            paid_pairs.update(FeeDue.objects.filter(
+                student_id__in=student_ids, month__in=month_keys, is_paid=True,
+            ).values_list('student_id', 'month'))
+            paid_pairs.update(Payment.objects.filter(
+                student_id__in=student_ids, month__in=month_keys,
+            ).values_list('student_id', 'month'))
+        unpaid_amounts = {
+            (student_id, month): amount
+            for student_id, month, amount in FeeDue.objects.filter(
+                student_id__in=student_ids,
+                month__in={month for _, month in all_due_months},
+                is_paid=False,
+            ).values_list('student_id', 'month', 'amount')
+        } if student_ids else {}
+        unpaid_pairs = all_due_months - paid_pairs
+        unpaid_due_count = len(unpaid_pairs)
+        unpaid_due_amount = sum(
+            unpaid_amounts.get(pair) or monthly_fee_estimates.get(pair, 0)
+            for pair in unpaid_pairs
         )
         context.update({
             'period_months': period_months,
@@ -418,13 +494,15 @@ class ReportView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
             'previous_income': previous_income,
             'current_expense': current_expense,
             'previous_expense': previous_expense,
+            'current_comparison_day': today.day,
+            'previous_comparison_day': comparison_days,
             'income_change': percent_change(current_income, previous_income),
             'expense_change': percent_change(current_expense, previous_expense),
             'total_income': total_income,
             'total_expense': total_expense,
             'balance': total_income - total_expense,
-            'unpaid_due_amount': unpaid_dues.aggregate(total=Sum('amount'))['total'] or 0,
-            'unpaid_due_count': unpaid_dues.count(),
+            'unpaid_due_amount': unpaid_due_amount,
+            'unpaid_due_count': unpaid_due_count,
         })
         return context
 
