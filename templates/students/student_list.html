@@ -14,9 +14,11 @@
         
         <div class="page-header animate__animated animate__fadeIn">
             <div>
-                <h1 class="page-title">هنرجویان <span>{{ student_count }} {{ student_count_label }}</span></h1>
-                <div class="page-subtitle">نتیجهٔ فیلترهای فعلی: {{ filtered_student_count }} هنرجو</div>
-                <div class="page-subtitle">{{ today|jformat:"%Y/%m/%d" }}</div>
+                <h1 class="page-title">هنرجویان <span>{{ student_count }} {{ student_count_label }}</span>
+                    {% if request.GET.search or request.GET.club or request.GET.sport or request.GET.belt or request.GET.insurance %}
+                    <small class="student-filter-count">({{ filtered_student_count }} نتیجهٔ فیلتر)</small>
+                    {% endif %}
+                </h1>
             </div>
             <div style="display:flex;gap:8px;">
                 <a href="{% url 'students:student_add' %}" class="btn-add">
@@ -79,7 +81,7 @@
                     <div class="coach-info-page">
                         <div class="coach-name-page">{{ s.user.get_full_name }} {% if s.is_birthday_today %}<span class="badge-birthday"><i class="bi bi-gift-fill"></i></span>{% endif %}</div>
                         <div class="coach-meta-page">
-                            <span>{{ s.get_current_belt_display }}</span><span>{{ s.club.name }}</span>{% if s.sport %}<span>{{ s.sport.name }}</span>{% endif %}
+                            <span>باشگاه: {{ s.club.name }}</span>{% if s.current_active_shift %}<span>شیفت: {{ s.current_active_shift }}</span>{% endif %}{% if s.sport %}<span>رشته رزمی: {{ s.sport.name }}</span>{% endif %}<span>کمربند: {{ s.get_current_belt_display }}</span>
                         </div>
                         <div class="coach-meta-page" style="margin-top:4px;">
                             {% if s.unpaid_month_count %}
