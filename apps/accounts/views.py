@@ -219,7 +219,10 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             if user.is_super_manager:
                 from django.db.models import Sum
                 branch_ids = overview_clubs.values_list('pk', flat=True)
-                context['overview_stats']['income'] = Payment.objects.filter(student__club_id__in=branch_ids).aggregate(total=Sum('amount'))['total'] or 0
+                context['overview_stats']['income'] = Payment.objects.filter(
+                    models.Q(club_id__in=branch_ids)
+                    | models.Q(club__isnull=True, student__club_id__in=branch_ids)
+                ).aggregate(total=Sum('amount'))['total'] or 0
                 context['overview_stats']['expenses'] = Expense.objects.filter(club_id__in=branch_ids).aggregate(total=Sum('amount'))['total'] or 0
         context['present_today'] = Attendance.objects.filter(student__in=students, date=today, status='present').count() or 0
         context['absent_today'] = Attendance.objects.filter(student__in=students, date=today, status='absent').count() or 0

@@ -32,15 +32,55 @@ def managed_students_for(user):
     ).distinct()
 
 
+def club_for_financial_record(user, student):
+    """Choose an accessible, stable branch for a student's new receipt."""
+    if user.is_super_manager:
+        return student.club
+    clubs = managed_clubs_for(user)
+    primary_club = clubs.filter(pk=student.club_id).first()
+    if primary_club:
+        return primary_club
+    membership = student.club_memberships.filter(
+        club__in=clubs,
+        is_active=True,
+        club__organization_id=student.club.organization_id,
+    ).select_related('club').first()
+    return membership.club if membership else student.club
+
+
 def visible_payments_for(user):
     if user.is_super_manager:
         return Payment.objects.all()
-    if managed_clubs_for(user).exists():
-        return Payment.objects.filter(student__in=managed_students_for(user)).distinct()
+    clubs = managed_clubs_for(user)
+    if clubs.exists():
+        return Payment.objects.filter(
+            Q(club__in=clubs)
+            | Q(club__isnull=True, student__in=managed_students_for(user))
+        ).distinct()
     try:
         return Payment.objects.filter(student=user.student_profile)
     except Student.DoesNotExist:
         return Payment.objects.none()
+
+
+def report_finance_querysets(request):
+    """Return report querysets constrained to the user's allowed branches."""
+    user = request.user
+    clubs = managed_clubs_for(user).filter(is_active=True).order_by('name')
+    payments = visible_payments_for(user)
+    expenses = managed_expenses_for(user)
+    try:
+        requested_club_id = int(request.GET.get('club', ''))
+    except (TypeError, ValueError):
+        requested_club_id = None
+    selected_club = clubs.filter(pk=requested_club_id).first() if requested_club_id else None
+    if selected_club:
+        payments = payments.filter(
+            Q(club=selected_club)
+            | Q(club__isnull=True, student__club=selected_club)
+        )
+        expenses = expenses.filter(club=selected_club)
+    return payments, expenses, clubs, selected_club
 
 
 def managed_expenses_for(user):
@@ -64,7 +104,7 @@ class PaymentListView(LoginRequiredMixin, ListView):
     paginate_by = 20
     
     def get_queryset(self):
-        return visible_payments_for(self.request.user).select_related('student__user', 'student__club')
+        return visible_payments_for(self.request.user).select_related('student__user', 'student__club', 'club')
     
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -111,6 +151,7 @@ class PaymentCreateView(LoginRequiredMixin, UserPassesTestMixin, View):
             
             Payment.objects.create(
                 student=student,
+                club=club_for_financial_record(request.user, student),
                 amount=amount,
                 payment_date=date,
                 month=month,
@@ -272,8 +313,7 @@ class ReportView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         user = self.request.user
         period_months, month_starts, period_end = finance_report_period(self.request)
-        payments = visible_payments_for(user)
-        expenses = managed_expenses_for(user)
+        payments, expenses, report_clubs, selected_club = report_finance_querysets(self.request)
         today = jdatetime.date.today()
         income_aggregates = {}
         expense_aggregates = {}
@@ -353,11 +393,23 @@ class ReportView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
                 return 'flat' if not current else 'new'
             return round((current - previous) / previous * 100, 1)
 
+        report_students = managed_students_for(user)
+        if selected_club:
+            report_students = report_students.filter(
+                Q(club=selected_club)
+                | Q(
+                    club_memberships__club=selected_club,
+                    club_memberships__is_active=True,
+                    club__organization_id=F('club_memberships__club__organization_id'),
+                )
+            ).distinct()
         unpaid_dues = FeeDue.objects.filter(
-            student__in=managed_students_for(user), is_paid=False,
+            student__in=report_students, is_paid=False,
         )
         context.update({
             'period_months': period_months,
+            'report_clubs': report_clubs,
+            'selected_club': selected_club,
             'chart_months': chart_months,
             'chart_min_width': max(period_months * 58, 420),
             'expense_categories': expense_categories,
@@ -390,6 +442,7 @@ class ReportExportView(LoginRequiredMixin, UserPassesTestMixin, View):
 
     def get(self, request):
         period_months, month_starts, period_end = finance_report_period(request)
+        payments, expenses, _, _ = report_finance_querysets(request)
         start, end = month_starts[0], period_end
         response = HttpResponse(content_type='text/csv; charset=utf-8')
         response['Content-Disposition'] = f'attachment; filename="finance-report-{period_months}-months.csv"'
@@ -397,16 +450,17 @@ class ReportExportView(LoginRequiredMixin, UserPassesTestMixin, View):
         writer = csv.writer(response)
         writer.writerow(['نوع', 'تاریخ', 'مبلغ (تومان)', 'هنرجو/عنوان', 'روش/دسته', 'ماه/شعبه', 'توضیحات'])
 
-        for payment in visible_payments_for(request.user).filter(
+        for payment in payments.filter(
             payment_date__gte=start, payment_date__lt=end,
         ).select_related('student__user', 'student__club').order_by('payment_date', 'pk'):
             writer.writerow([
                 'دریافتی', payment.payment_date, payment.amount,
                 csv_safe_text(payment.student.user.get_full_name()), csv_safe_text(payment.get_method_display()),
-                csv_safe_text(payment.month), csv_safe_text(payment.description),
+                csv_safe_text(f"{payment.month} / {(payment.club or payment.student.club).name}"),
+                csv_safe_text(payment.description),
             ])
 
-        for expense in managed_expenses_for(request.user).filter(
+        for expense in expenses.filter(
             expense_date__gte=start, expense_date__lt=end,
         ).select_related('club').order_by('expense_date', 'pk'):
             writer.writerow([
@@ -457,12 +511,14 @@ class FeeAddView(LoginRequiredMixin, UserPassesTestMixin, View):
                 description=description,
             ).order_by('-pk').first()
             if payment:
+                payment.club = club_for_financial_record(request.user, student)
                 payment.amount = amount_value
                 payment.payment_date = payment_date
-                payment.save(update_fields=['amount', 'payment_date'])
+                payment.save(update_fields=['club', 'amount', 'payment_date'])
             else:
                 Payment.objects.create(
                     student=student,
+                    club=club_for_financial_record(request.user, student),
                     amount=amount_value,
                     payment_date=payment_date,
                     month=month,

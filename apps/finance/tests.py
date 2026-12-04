@@ -181,6 +181,7 @@ class FinanceTenantAccessTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Payment.objects.count(), 2)
+        self.assertEqual(Payment.objects.order_by('-pk').first().club_id, self.student.club_id)
 
     def test_manager_can_access_payment_in_their_own_organization(self):
         own_payment = Payment.objects.create(
@@ -232,6 +233,53 @@ class FinanceTenantAccessTests(TestCase):
         self.assertEqual(response.context['expense_categories'][0]['total'], 25000)
         self.assertEqual(response.context['payment_methods'][0]['percentage'], 100.0)
         self.assertEqual(response.context['current_income'], 125000)
+
+    def test_manager_cannot_filter_report_to_an_unmanaged_branch(self):
+        today = jdatetime.date.today()
+        Payment.objects.create(
+            student=self.student, club=self.club_a, amount=7000,
+            payment_date=today, month=f'{today.year}/{today.month:02d}',
+        )
+        self.client.force_login(self.manager_a)
+
+        response = self.client.get(
+            reverse('finance:report'), {'period': '6', 'club': self.club_b.pk}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.context['selected_club'])
+        self.assertEqual(response.context['total_income'], 7000)
+
+    def test_platform_owner_can_filter_report_and_export_by_branch(self):
+        today = jdatetime.date.today()
+        Payment.objects.create(
+            student=self.student, club=self.club_a, amount=10000,
+            payment_date=today, month=f'{today.year}/{today.month:02d}',
+            description='دریافتی شعبه الف',
+        )
+        Payment.objects.create(
+            student=self.other_student, club=self.club_b, amount=20000,
+            payment_date=today, month=f'{today.year}/{today.month:02d}',
+            description='دریافتی شعبه ب',
+        )
+        owner = User.objects.create_user(
+            phone='09120000006', password='test-password', is_super_manager=True
+        )
+        self.client.force_login(owner)
+
+        response = self.client.get(
+            reverse('finance:report'), {'period': '6', 'club': self.club_b.pk}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['selected_club'], self.club_b)
+        self.assertEqual(response.context['total_income'], 20000)
+
+        export = self.client.get(
+            reverse('finance:report_export'), {'period': '6', 'club': self.club_b.pk}
+        )
+        content = export.content.decode('utf-8-sig')
+        self.assertIn('دریافتی شعبه ب', content)
+        self.assertNotIn('دریافتی شعبه الف', content)
 
     def test_reposting_fee_updates_its_receipt_instead_of_duplicating_income(self):
         today = jdatetime.date.today()

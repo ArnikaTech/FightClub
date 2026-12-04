@@ -61,7 +61,7 @@
         .finance-panel-head { flex-direction:column; }
         .finance-legend { font-size:.76rem; }
         .finance-report-toolbar { width:100%; }
-        .finance-period-form { flex:1 1 100%; min-width:0; }
+        .finance-period-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); flex:1 1 100%; min-width:0; }
         .finance-period-form select { width:100%; min-width:0; }
         .finance-report-page .page-header { align-items:stretch; }
         .finance-report-page .stat-card { min-width:0; }
@@ -97,8 +97,15 @@
                         <option value="12" {% if period_months == 12 %}selected{% endif %}>۱۲ ماه اخیر</option>
                         <option value="24" {% if period_months == 24 %}selected{% endif %}>۲۴ ماه اخیر</option>
                     </select>
+                    <label class="visually-hidden" for="finance-club">شعبه</label>
+                    <select id="finance-club" name="club" onchange="this.form.submit()">
+                        <option value="">همهٔ شعبه‌ها</option>
+                        {% for club in report_clubs %}
+                        <option value="{{ club.pk }}" {% if selected_club.pk == club.pk %}selected{% endif %}>{{ club.name }}</option>
+                        {% endfor %}
+                    </select>
                 </form>
-                <a href="{% url 'finance:report_export' %}?period={{ period_months }}" class="btn-add" style="background:var(--input-bg);border:1px solid var(--border-glass);color:var(--text-secondary);">
+                <a href="{% url 'finance:report_export' %}?period={{ period_months }}{% if selected_club %}&club={{ selected_club.pk }}{% endif %}" class="btn-add" style="background:var(--input-bg);border:1px solid var(--border-glass);color:var(--text-secondary);">
                     <i class="bi bi-file-earmark-spreadsheet"></i><span class="btn-add-text">خروجی CSV</span>
                 </a>
             </div>
