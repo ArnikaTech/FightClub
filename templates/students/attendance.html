@@ -14,11 +14,11 @@
         
         <!-- انتخاب تاریخ و شیفت -->
         <form method="get" class="date-card animate__animated animate__fadeIn" style="flex-wrap:wrap;gap:8px;align-items:end;">
-            <div>
+            <div style="flex:1;min-width:180px;">
                 <label class="form-label-sm">تاریخ</label>
-                <input type="text" name="date" class="input-glass" value="{{ today|jformat:'%Y/%m/%d' }}" style="width:140px;">
+                <input type="text" name="date" class="input-glass" value="{{ today|jformat:'%Y/%m/%d' }}" style="width:100%;">
             </div>
-            <div style="flex:1;">
+            <div style="flex:1;min-width:180px;">
                 <label class="form-label-sm">شیفت</label>
                 <select name="shift" class="input-glass" onchange="this.form.submit()">
                     <option value="">-- انتخاب شیفت --</option>
@@ -68,7 +68,7 @@
                                 {% if s.unpaid_month_count %}
                                 <button type="button"
                                         class="btn btn-sm btn-outline-danger debt-months-btn"
-                                        style="padding:2px 7px;font-size:0.75rem;"
+                                        style="padding:2px 7px;font-size:0.75rem;color:#fff !important;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.45);"
                                         onclick="event.stopPropagation(); openDebtMonthsModal(this)"
                                         data-student-name="{{ s.user.get_full_name }}"
                                         data-months="{{ s.unpaid_months|join:'|' }}"
@@ -82,7 +82,7 @@
                                 {% if days is not None %}
                                 {% if days <= 7 %}<span style="color:#ff9800;"><span class="status-dot" style="background:#ff9800;"></span> بیمه {{ days }} روز</span>
                                 {% else %}<span style="color:#34c759;"><span class="status-dot active"></span> بیمه {{ days }} روز</span>{% endif %}
-                                {% else %}<span style="color:var(--primary);"><span class="status-dot" style="background:var(--primary);"></span> بیمه منقضی</span>{% endif %}
+                                {% else %}<span style="color:#fff;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.5);"><span class="status-dot" style="background:#ffb4a8;"></span> بیمه منقضی</span>{% endif %}
                                 {% endwith %}
                                 
                             </div>
