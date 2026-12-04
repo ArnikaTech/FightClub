@@ -1,3 +1,6 @@
+import csv
+
+from django.http import HttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.generic import ListView, TemplateView, View
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
@@ -237,6 +240,28 @@ class ExpenseDeleteView(LoginRequiredMixin, UserPassesTestMixin, View):
         return redirect('finance:expense_list')
 
 
+def finance_report_period(request):
+    try:
+        period_months = int(request.GET.get('period', 12))
+    except (TypeError, ValueError):
+        period_months = 12
+    if period_months not in (6, 12, 24):
+        period_months = 12
+
+    today = jdatetime.date.today()
+    month_starts = []
+    for offset in range(period_months - 1, -1, -1):
+        month_index = today.year * 12 + today.month - 1 - offset
+        year, month_zero_based = divmod(month_index, 12)
+        month_starts.append(jdatetime.date(year, month_zero_based + 1, 1))
+    period_end = (
+        jdatetime.date(today.year + 1, 1, 1)
+        if today.month == 12
+        else jdatetime.date(today.year, today.month + 1, 1)
+    )
+    return period_months, month_starts, period_end
+
+
 class ReportView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
     template_name = 'finance/report.html'
     
@@ -246,43 +271,30 @@ class ReportView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         user = self.request.user
-        try:
-            period_months = int(self.request.GET.get('period', 12))
-        except (TypeError, ValueError):
-            period_months = 12
-        if period_months not in (6, 12, 24):
-            period_months = 12
-
+        period_months, month_starts, period_end = finance_report_period(self.request)
         payments = visible_payments_for(user)
         expenses = managed_expenses_for(user)
         today = jdatetime.date.today()
-        month_starts = []
-        for offset in range(period_months - 1, -1, -1):
-            month_index = today.year * 12 + today.month - 1 - offset
-            year, month_zero_based = divmod(month_index, 12)
-            month_starts.append(jdatetime.date(year, month_zero_based + 1, 1))
-
-        chart_months = []
+        income_aggregates = {}
+        expense_aggregates = {}
         for index, month_start in enumerate(month_starts):
-            if index + 1 < len(month_starts):
-                next_month = month_starts[index + 1]
-            else:
-                next_year, next_month_number = (month_start.year + 1, 1) if month_start.month == 12 else (month_start.year, month_start.month + 1)
-                next_month = jdatetime.date(next_year, next_month_number, 1)
-
-            month_income = payments.filter(
-                payment_date__gte=month_start,
-                payment_date__lt=next_month,
-            ).aggregate(total=Sum('amount'))['total'] or 0
-            month_expense = expenses.filter(
-                expense_date__gte=month_start,
-                expense_date__lt=next_month,
-            ).aggregate(total=Sum('amount'))['total'] or 0
-            chart_months.append({
+            next_month = month_starts[index + 1] if index + 1 < len(month_starts) else period_end
+            income_aggregates[f'month_{index}'] = Sum(
+                'amount', filter=Q(payment_date__gte=month_start, payment_date__lt=next_month)
+            )
+            expense_aggregates[f'month_{index}'] = Sum(
+                'amount', filter=Q(expense_date__gte=month_start, expense_date__lt=next_month)
+            )
+        monthly_income = payments.aggregate(**income_aggregates)
+        monthly_expense = expenses.aggregate(**expense_aggregates)
+        chart_months = [
+            {
                 'label': f'{month_start.year}/{month_start.month:02d}',
-                'income': month_income,
-                'expense': month_expense,
-            })
+                'income': monthly_income[f'month_{index}'] or 0,
+                'expense': monthly_expense[f'month_{index}'] or 0,
+            }
+            for index, month_start in enumerate(month_starts)
+        ]
 
         total_income = sum((month['income'] for month in chart_months), 0)
         total_expense = sum((month['expense'] for month in chart_months), 0)
@@ -297,19 +309,49 @@ class ReportView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
         expense_categories = []
         category_totals = expenses.filter(
             expense_date__gte=month_starts[0],
-            expense_date__lt=(
-                jdatetime.date(today.year + 1, 1, 1)
-                if today.month == 12
-                else jdatetime.date(today.year, today.month + 1, 1)
-            ),
+            expense_date__lt=period_end,
         ).values('category').annotate(total=Sum('amount')).order_by('-total')
         category_labels = dict(Expense.CATEGORY_CHOICES)
-        for row in category_totals:
+        category_palette = ['#ff755e', '#ffc857', '#37c995', '#6285ff', '#b37aff']
+        category_offset = 0
+        for index, row in enumerate(category_totals):
+            percentage = round(row['total'] / total_expense * 100, 1) if total_expense else 0
             expense_categories.append({
                 'label': category_labels.get(row['category'], row['category']),
                 'total': row['total'],
-                'percentage': round(row['total'] / total_expense * 100, 1) if total_expense else 0,
+                'percentage': percentage,
+                'start_percentage': round(category_offset, 1),
+                'color': category_palette[index % len(category_palette)],
             })
+            category_offset += percentage
+
+        payment_method_labels = dict(Payment.METHOD_CHOICES)
+        payment_methods = []
+        method_totals = payments.filter(
+            payment_date__gte=month_starts[0],
+            payment_date__lt=period_end,
+        ).values('method').annotate(total=Sum('amount')).order_by('-total')
+        method_offset = 0
+        for index, row in enumerate(method_totals):
+            percentage = round(row['total'] / total_income * 100, 1) if total_income else 0
+            payment_methods.append({
+                'label': payment_method_labels.get(row['method'], row['method']),
+                'total': row['total'],
+                'percentage': percentage,
+                'start_percentage': round(method_offset, 1),
+                'color': category_palette[index % len(category_palette)],
+            })
+            method_offset += percentage
+
+        current_income = chart_months[-1]['income']
+        current_expense = chart_months[-1]['expense']
+        previous_income = chart_months[-2]['income']
+        previous_expense = chart_months[-2]['expense']
+
+        def percent_change(current, previous):
+            if not previous:
+                return 'flat' if not current else 'new'
+            return round((current - previous) / previous * 100, 1)
 
         unpaid_dues = FeeDue.objects.filter(
             student__in=managed_students_for(user), is_paid=False,
@@ -319,6 +361,13 @@ class ReportView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
             'chart_months': chart_months,
             'chart_min_width': max(period_months * 58, 420),
             'expense_categories': expense_categories,
+            'payment_methods': payment_methods,
+            'current_income': current_income,
+            'previous_income': previous_income,
+            'current_expense': current_expense,
+            'previous_expense': previous_expense,
+            'income_change': percent_change(current_income, previous_income),
+            'expense_change': percent_change(current_expense, previous_expense),
             'total_income': total_income,
             'total_expense': total_expense,
             'balance': total_income - total_expense,
@@ -326,6 +375,46 @@ class ReportView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
             'unpaid_due_count': unpaid_dues.count(),
         })
         return context
+
+
+def csv_safe_text(value):
+    text = str(value or '')
+    if text.startswith(('=', '+', '-', '@', '\t', '\r')):
+        return "'" + text
+    return text
+
+
+class ReportExportView(LoginRequiredMixin, UserPassesTestMixin, View):
+    def test_func(self):
+        return can_manage_finance(self.request.user)
+
+    def get(self, request):
+        period_months, month_starts, period_end = finance_report_period(request)
+        start, end = month_starts[0], period_end
+        response = HttpResponse(content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = f'attachment; filename="finance-report-{period_months}-months.csv"'
+        response.write(chr(0xfeff))
+        writer = csv.writer(response)
+        writer.writerow(['نوع', 'تاریخ', 'مبلغ (تومان)', 'هنرجو/عنوان', 'روش/دسته', 'ماه/شعبه', 'توضیحات'])
+
+        for payment in visible_payments_for(request.user).filter(
+            payment_date__gte=start, payment_date__lt=end,
+        ).select_related('student__user', 'student__club').order_by('payment_date', 'pk'):
+            writer.writerow([
+                'دریافتی', payment.payment_date, payment.amount,
+                csv_safe_text(payment.student.user.get_full_name()), csv_safe_text(payment.get_method_display()),
+                csv_safe_text(payment.month), csv_safe_text(payment.description),
+            ])
+
+        for expense in managed_expenses_for(request.user).filter(
+            expense_date__gte=start, expense_date__lt=end,
+        ).select_related('club').order_by('expense_date', 'pk'):
+            writer.writerow([
+                'هزینه', expense.expense_date, expense.amount,
+                csv_safe_text(expense.title), csv_safe_text(expense.get_category_display()),
+                csv_safe_text(expense.club.name), csv_safe_text(expense.description),
+            ])
+        return response
 
 
 class FeeAddView(LoginRequiredMixin, UserPassesTestMixin, View):

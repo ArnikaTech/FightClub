@@ -230,6 +230,8 @@ class FinanceTenantAccessTests(TestCase):
         self.assertEqual(response.context['period_months'], 6)
         self.assertEqual(len(response.context['chart_months']), 6)
         self.assertEqual(response.context['expense_categories'][0]['total'], 25000)
+        self.assertEqual(response.context['payment_methods'][0]['percentage'], 100.0)
+        self.assertEqual(response.context['current_income'], 125000)
 
     def test_reposting_fee_updates_its_receipt_instead_of_duplicating_income(self):
         today = jdatetime.date.today()
@@ -255,3 +257,25 @@ class FinanceTenantAccessTests(TestCase):
             ).count(),
             1,
         )
+
+    def test_report_export_is_csv_and_respects_tenant_scope(self):
+        today = jdatetime.date.today()
+        Payment.objects.create(
+            student=self.student,
+            amount=32000,
+            payment_date=today,
+            month=f'{today.year}/{today.month:02d}',
+            description='پرداخت مجموعه الف',
+        )
+        self.client.force_login(self.manager_a)
+
+        response = self.client.get(
+            reverse('finance:report_export'), {'period': '12'}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response['Content-Type'].startswith('text/csv'))
+        content = response.content.decode('utf-8-sig')
+        self.assertIn('پرداخت مجموعه الف', content)
+        self.assertNotIn('هنرجوی ب', content)
+        self.assertNotIn('هزینه شعبه ب', content)
