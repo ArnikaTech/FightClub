@@ -127,6 +127,20 @@ class StudentListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         context['sports'] = Sport.objects.all()
         context['belt_choices'] = Student.BELTS
 
+        # This is the authorized, status-filtered total, not the paginated or
+        # search-filtered page currently being displayed.
+        status = self.request.GET.get('status', 'active')
+        count_queryset = managed_students_for(self.request.user)
+        if status == 'inactive':
+            count_queryset = count_queryset.filter(is_active=False)
+            context['student_count_label'] = 'هنرجویان غیرفعال'
+        elif status == 'all':
+            context['student_count_label'] = 'همهٔ هنرجویان'
+        else:
+            count_queryset = count_queryset.filter(is_active=True)
+            context['student_count_label'] = 'هنرجویان فعال'
+        context['student_count'] = count_queryset.distinct().count()
+
         # محاسبه ماه‌های پرداخت‌نشده هنرجویان همین صفحه
         page_students = list(context['students'])
         student_ids = [student.id for student in page_students]
