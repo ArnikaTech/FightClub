@@ -108,7 +108,7 @@
 
         <div class="info-card animate__animated animate__fadeInUp">
             <div class="info-title"><i class="bi bi-cash-coin"></i> تاریخچه شهریه</div>
-            <div style="max-height:200px;overflow-y:auto;">
+            <div{% if scroll_fee_history %} style="max-height:180px;overflow-y:auto;overscroll-behavior:contain;"{% endif %}>
                 {% for due in student.fee_dues.all %}
                 <div class="info-row">
                     <span class="info-label">
@@ -140,12 +140,14 @@
         
         <div class="info-card animate__animated animate__fadeInUp">
             <div class="info-title"><i class="bi bi-shield-check"></i> تاریخچه بیمه</div>
+            <div{% if scroll_insurance_history %} style="max-height:180px;overflow-y:auto;overscroll-behavior:contain;"{% endif %}>
             {% for insurance in student.insurances.all %}
             <div class="info-row">
                 <span class="info-label">{{ insurance.start_date|jformat:"%Y/%m/%d" }} تا {{ insurance.expiry_date|jformat:"%Y/%m/%d" }}</span>
                 <span class="info-value">{% if insurance.is_active %}🟢 فعال{% else %}🔴 منقضی{% endif %}</span>
             </div>
             {% empty %}<div class="text-center py-3 text-muted">بیمه‌ای ثبت نشده</div>{% endfor %}
+            </div>
         </div>
         
         <div class="info-card animate__animated animate__fadeInUp">

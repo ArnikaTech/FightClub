@@ -230,6 +230,8 @@ class StudentDetailView(LoginRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['today'] = jdatetime.date.today()
+        context['scroll_fee_history'] = self.object.fee_dues.count() > 3
+        context['scroll_insurance_history'] = self.object.insurances.count() > 3
         if can_manage_clubs(self.request.user) or self.request.user.is_instructor:
             context['club_memberships'] = self.object.club_memberships.filter(
                 club__in=managed_clubs_for(self.request.user)
