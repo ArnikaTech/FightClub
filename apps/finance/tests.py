@@ -281,7 +281,32 @@ class FinanceTenantAccessTests(TestCase):
 
         self.assertEqual(response.context['current_income'], 2000)
         self.assertEqual(response.context['previous_income'], 1000)
-        self.assertEqual(response.context['income_change'], 100.0)
+        self.assertEqual(response.context['income_change']['kind'], 'percent')
+        self.assertEqual(response.context['income_change']['percentage'], 100.0)
+
+    def test_extreme_month_growth_is_shown_as_multiple_and_amount_delta(self):
+        today = jdatetime.date.today()
+        previous_month_start = (
+            jdatetime.date(today.year - 1, 12, 1)
+            if today.month == 1
+            else jdatetime.date(today.year, today.month - 1, 1)
+        )
+        Payment.objects.create(
+            student=self.student, club=self.club_a, amount=900,
+            payment_date=today, month=f'{today.year}/{today.month:02d}',
+        )
+        Payment.objects.create(
+            student=self.student, club=self.club_a, amount=30,
+            payment_date=previous_month_start,
+            month=f'{previous_month_start.year}/{previous_month_start.month:02d}',
+        )
+        self.client.force_login(self.manager_a)
+
+        response = self.client.get(reverse('finance:report'), {'period': '6'})
+
+        self.assertEqual(response.context['income_change']['kind'], 'multiple')
+        self.assertEqual(response.context['income_change']['multiple'], 30.0)
+        self.assertEqual(response.context['income_change']['difference'], 870)
 
     def test_manager_cannot_filter_report_to_an_unmanaged_branch(self):
         today = jdatetime.date.today()

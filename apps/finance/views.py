@@ -406,10 +406,25 @@ class ReportView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
             expense_date__gte=previous_month_start, expense_date__lt=previous_period_end,
         ).aggregate(total=Sum('amount'))['total'] or 0
 
-        def percent_change(current, previous):
+        def change_metrics(current, previous):
+            difference = current - previous
             if not previous:
-                return 'flat' if not current else 'new'
-            return round((current - previous) / previous * 100, 1)
+                return {
+                    'kind': 'flat' if not current else 'new',
+                    'difference': difference,
+                }
+            percentage = (current - previous) / previous * 100
+            if abs(percentage) >= 1000:
+                return {
+                    'kind': 'multiple',
+                    'multiple': round(current / previous, 1),
+                    'difference': difference,
+                }
+            return {
+                'kind': 'percent',
+                'percentage': round(percentage, 1),
+                'difference': difference,
+            }
 
         fee_clubs = report_clubs.filter(pk=selected_club.pk) if selected_club else report_clubs
         report_students = managed_students_for(user).filter(is_active=True)
@@ -496,8 +511,8 @@ class ReportView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
             'previous_expense': previous_expense,
             'current_comparison_day': today.day,
             'previous_comparison_day': comparison_days,
-            'income_change': percent_change(current_income, previous_income),
-            'expense_change': percent_change(current_expense, previous_expense),
+            'income_change': change_metrics(current_income, previous_income),
+            'expense_change': change_metrics(current_expense, previous_expense),
             'total_income': total_income,
             'total_expense': total_expense,
             'balance': total_income - total_expense,
