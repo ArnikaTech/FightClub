@@ -159,7 +159,7 @@ FightClub/
 ## نصب و راه‌اندازی
 
 ### پیش‌نیازها
-- Python 3.10+
+- Python 3.12+
 - pip یا uv
 - Git
 
