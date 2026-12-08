@@ -68,12 +68,21 @@ def can_manage_attendance(user):
     return can_manage_clubs(user)
 
 
-def visible_shifts_for(user):
+def visible_shifts_for(user, organization_id=None):
     if user.is_super_manager:
-        return Shift.objects.all()
-    if can_manage_clubs(user) or user.is_instructor:
-        return Shift.objects.filter(class_group__club__in=managed_clubs_for(user)).distinct()
-    return Shift.objects.none()
+        shifts = Shift.objects.all()
+    elif can_manage_clubs(user) or user.is_instructor:
+        shifts = Shift.objects.filter(class_group__club__in=managed_clubs_for(user)).distinct()
+    else:
+        shifts = Shift.objects.none()
+
+    # Apply the active organization explicitly at the attendance boundary as
+    # well as in the shared club access helper. This avoids leaking shifts if a
+    # caller receives a User instance without the middleware's transient scope.
+    organization_id = organization_id or getattr(user, 'active_organization_id', None)
+    if organization_id:
+        shifts = shifts.filter(class_group__club__organization_id=organization_id)
+    return shifts
 
 
 class StudentListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
@@ -658,8 +667,11 @@ class AttendanceView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
             today = jdatetime.date.today()
         
         context['today'] = today
-        context['shifts'] = visible_shifts_for(self.request.user).filter(is_active=True, class_group__is_active=True).select_related('class_group')
-        
+        context['shifts'] = visible_shifts_for(
+            self.request.user,
+            getattr(self.request, 'active_organization_id', None),
+        ).filter(is_active=True, class_group__is_active=True).select_related('class_group')
+
         shift_id = self.request.GET.get('shift')
         shift = None
         if shift_id:
@@ -758,8 +770,11 @@ class AttendanceSaveView(LoginRequiredMixin, UserPassesTestMixin, View):
             messages.error(request, 'شیفت را انتخاب کنید')
             return redirect('students:attendance')
         
-        shift = get_object_or_404(visible_shifts_for(request.user), pk=shift_id)
-        
+        shift = get_object_or_404(
+            visible_shifts_for(request.user, getattr(request, 'active_organization_id', None)),
+            pk=shift_id,
+        )
+
         # تاریخ
         if date_str:
             try:
