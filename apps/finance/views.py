@@ -92,16 +92,37 @@ def managed_expenses_for(user):
 
 
 def can_manage_finance(user):
+    """Full financial ledger/report access is for platform and organization admins."""
+    if not user.is_authenticated:
+        return False
+    if user.is_super_manager:
+        return True
+    return OrganizationMembership.objects.filter(
+        user=user, is_active=True, role='manager', organization__is_active=True,
+    ).exists()
+
+
+def can_follow_up_fees(user):
+    """Branch managers may track debtors and record tuition receipts in their scope."""
     return bool(
         user.is_authenticated
         and (user.is_super_manager or managed_clubs_for(user).exists())
     )
 
 
-class PaymentListView(LoginRequiredMixin, ListView):
+class PaymentListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
     template_name = 'finance/payment_list.html'
     context_object_name = 'payments'
     paginate_by = 20
+
+    def test_func(self):
+        user = self.request.user
+        # Students may review their own receipts; branch managers use debtor
+        # follow-up instead of the full financial transaction ledger.
+        return can_manage_finance(user) or (
+            not managed_clubs_for(user).exists()
+            and Student.objects.filter(user=user).exists()
+        )
     
     def get_queryset(self):
         return visible_payments_for(self.request.user).select_related('student__user', 'student__club', 'club')
@@ -566,7 +587,7 @@ class ReportExportView(LoginRequiredMixin, UserPassesTestMixin, View):
 
 class FeeAddView(LoginRequiredMixin, UserPassesTestMixin, View):
     def test_func(self):
-        return can_manage_finance(self.request.user)
+        return can_follow_up_fees(self.request.user)
 
     def post(self, request, student_pk):
         student = get_object_or_404(managed_students_for(request.user), pk=student_pk)
@@ -667,7 +688,7 @@ class DebtorListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
     paginate_by = 20
 
     def test_func(self):
-        return can_manage_finance(self.request.user)
+        return can_follow_up_fees(self.request.user)
 
     def get_queryset(self):
         # 1. گرفتن ماه انتخاب شده از URL (با فرمت YYYY/MM)

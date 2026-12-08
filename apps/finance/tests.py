@@ -4,7 +4,7 @@ from django.urls import reverse
 import jdatetime
 
 from apps.accounts.models import User
-from apps.clubs.models import City, Club, Organization, OrganizationMembership, Province, Sport
+from apps.clubs.models import City, Club, ClubMembership, Organization, OrganizationMembership, Province, Sport
 from apps.students.models import ClassGroup, Enrollment, Shift, Student
 from .models import Expense, FeeDue, Payment
 
@@ -92,6 +92,56 @@ class FinanceTenantAccessTests(TestCase):
             amount=100000,
             is_paid=False,
         )
+
+    def create_branch_manager(self):
+        user = User.objects.create_user(
+            phone='09129998881', password='test-password',
+            first_name='مدیر', last_name='شعبه', is_club_manager=True,
+        )
+        ClubMembership.objects.create(user=user, club=self.club_a, role='manager')
+        return user
+
+    def test_branch_manager_can_follow_up_fees_but_cannot_open_financial_ledgers(self):
+        branch_manager = self.create_branch_manager()
+        self.client.force_login(branch_manager)
+
+        self.assertEqual(self.client.get(reverse('finance:debtor_list')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('finance:report')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('finance:report_export')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('finance:payment_list')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('finance:payment_add')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('finance:expense_list')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('finance:expense_add')).status_code, 403)
+
+    def test_branch_manager_can_record_tuition_for_an_accessible_student(self):
+        branch_manager = self.create_branch_manager()
+        self.client.force_login(branch_manager)
+        today = jdatetime.date.today()
+        month = f'{today.year}/{today.month:02d}'
+
+        response = self.client.post(
+            reverse('finance:fee_add', args=[self.student.pk]),
+            {'month': month, 'amount': '65000'},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(FeeDue.objects.filter(
+            student=self.student, month=month, is_paid=True,
+        ).exists())
+        self.assertEqual(
+            Payment.objects.filter(student=self.student, amount=65000).count(), 1
+        )
+
+    def test_branch_manager_cannot_edit_or_delete_fee_records(self):
+        branch_manager = self.create_branch_manager()
+        self.client.force_login(branch_manager)
+
+        self.assertEqual(self.client.post(
+            reverse('finance:fee_edit', args=[self.fee_due.pk]), {'amount': '1'}
+        ).status_code, 403)
+        self.assertEqual(self.client.post(
+            reverse('finance:fee_delete', args=[self.fee_due.pk])
+        ).status_code, 403)
 
     def test_manager_cannot_open_payment_from_another_organization(self):
         self.client.force_login(self.manager_a)

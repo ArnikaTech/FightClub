@@ -82,16 +82,19 @@ def site_settings(request):
     selected_organization = None
     has_club_management = False
     has_organization_management = False
+    has_finance_management = False
     if request.user.is_authenticated:
         from apps.clubs.access import can_manage_clubs as user_can_manage_clubs
         has_club_management = user_can_manage_clubs(request.user)
         if request.user.is_super_manager:
             has_organization_management = True
+            has_finance_management = True
         else:
             from apps.clubs.models import OrganizationMembership
             has_organization_management = OrganizationMembership.objects.filter(
                 user=request.user, is_active=True, role='manager', organization__is_active=True
             ).exists()
+            has_finance_management = has_organization_management
     if request.user.is_authenticated and request.user.is_super_manager:
         from apps.clubs.models import Organization
         organizations = Organization.objects.all().order_by('name')
@@ -106,6 +109,7 @@ def site_settings(request):
         'active_organization': selected_organization,
         'has_club_management': has_club_management,
         'has_organization_management': has_organization_management,
+        'has_finance_management': has_finance_management,
         'unread_count': unread_count,
         'critical_count': critical_count,
         'birthday_count': birthday_count,
