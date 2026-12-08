@@ -103,6 +103,31 @@ class FinanceTenantAccessTests(TestCase):
         ClubMembership.objects.create(user=user, club=self.club_a, role='manager')
         return user
 
+    def test_debtor_search_matches_full_name_and_persian_phone_digits(self):
+        sport = Sport.objects.create(name='رشته جستجو')
+        class_group = ClassGroup.objects.create(
+            club=self.club_a, sport=sport, name='کلاس جستجو',
+        )
+        shift = Shift.objects.create(
+            class_group=class_group, name='شیفت جستجو', days='saturday',
+            start_time='09:00', end_time='10:00',
+        )
+        Enrollment.objects.create(student=self.student, shift=shift, monthly_fee=500000)
+        self.client.force_login(self.manager_a)
+        month = f'{jdatetime.date.today().year}/{jdatetime.date.today().month:02d}'
+
+        by_full_name = self.client.get(
+            reverse('finance:debtor_list'), {'month': month, 'q': 'هنرجوی الف'}
+        )
+        self.assertEqual(by_full_name.status_code, 200)
+        self.assertContains(by_full_name, 'هنرجوی الف')
+        self.assertEqual(by_full_name.context['search_query'], 'هنرجوی الف')
+
+        by_phone = self.client.get(
+            reverse('finance:debtor_list'), {'month': month, 'q': '۰۹۱۲۰۰۰۰۰۰۳'}
+        )
+        self.assertContains(by_phone, 'هنرجوی الف')
+
     def test_branch_manager_can_follow_up_fees_but_cannot_open_financial_ledgers(self):
         branch_manager = self.create_branch_manager()
         self.client.force_login(branch_manager)

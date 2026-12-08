@@ -715,12 +715,24 @@ class DebtorListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         else:
             self.selected_month = f"{today.year}/{today.month:02d}"
 
+        self.search_query = self.request.GET.get('q', '').strip()
+        normalized_query = self.search_query.translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789'))
+
         # 2. پیدا کردن هنرجویان فعالی که برای این ماه پول ندادن
         active_students = managed_students_for(self.request.user).filter(
             is_active=True,
             enrollments__is_active=True,
             enrollments__shift__class_group__club__in=managed_clubs_for(self.request.user),
         ).distinct()
+        # Match each word independently so full names work in either order;
+        # normalize Persian/Arabic digits so phone searches work on mobile keyboards.
+        for term in normalized_query.split():
+            active_students = active_students.filter(
+                Q(user__first_name__icontains=term)
+                | Q(user__last_name__icontains=term)
+                | Q(user__phone__icontains=term)
+                | Q(student_code__icontains=term)
+            )
         
         paid_ids = set(
             FeeDue.objects.filter(
@@ -742,6 +754,7 @@ class DebtorListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['selected_month'] = self.selected_month
+        context['search_query'] = self.search_query
         context['months'] = self.get_last_12_months()
         
         # نمایش تعداد واقعی کل بدهکاران (نه فقط همین صفحه)
