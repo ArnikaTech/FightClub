@@ -550,9 +550,19 @@ class ClubListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
             organizations = Organization.objects.all().order_by('name')
             selected_organization_id = getattr(self.request, 'active_organization_id', None)
         else:
+            # Include organizations where this user manages individual branches,
+            # not only organizations where they hold an organization-wide role.
             organizations = Organization.objects.filter(
-                memberships__user=self.request.user,
-                memberships__role='manager', memberships__is_active=True, is_active=True,
+                Q(
+                    memberships__user=self.request.user,
+                    memberships__role='manager', memberships__is_active=True,
+                )
+                | Q(
+                    branches__memberships__user=self.request.user,
+                    branches__memberships__role='manager',
+                    branches__memberships__is_active=True,
+                ),
+                is_active=True,
             ).order_by('name').distinct()
         selected_id = self.request.GET.get('scope_org') or (getattr(self.request, 'active_organization_id', None) if self.request.user.is_super_manager else None)
         selected = organizations.filter(pk=selected_id).first() if selected_id else None

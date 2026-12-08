@@ -314,6 +314,30 @@ class OrganizationMembershipTests(TestCase):
             )
         self.assertNotIn(branch_b.pk, set(finance_managed_clubs_for(self.user).values_list("pk", flat=True)))
 
+    def test_branch_manager_can_access_assigned_branches_across_organizations(self):
+        province = Province.objects.create(name="استان مشترک")
+        city = City.objects.create(name="شهر مشترک", province=province)
+        branch_a = Club.objects.create(
+            organization=self.organization_a, name="شعبه الف", province=province, city=city,
+        )
+        branch_b = Club.objects.create(
+            organization=self.organization_b, name="شعبه ب", province=province, city=city,
+        )
+        ClubMembership.objects.create(user=self.user, club=branch_a, role="manager")
+        ClubMembership.objects.create(user=self.user, club=branch_b, role="manager")
+
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("clubs:club_list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertSetEqual(
+            {club.pk for club in response.context["clubs"]},
+            {branch_a.pk, branch_b.pk},
+        )
+        self.assertSetEqual(
+            set(response.context["organizations"].values_list("pk", flat=True)),
+            {self.organization_a.pk, self.organization_b.pk},
+        )
+
     def test_platform_owner_can_assign_organization_manager(self):
         owner = User.objects.create_user(
             phone="09120000041", password="test-pass", is_super_manager=True
