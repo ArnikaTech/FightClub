@@ -174,7 +174,9 @@
                     </div>
                     <div class="coach-actions organization-actions">
                         <a href="{% url 'clubs:organization_detail' organization.pk %}" class="coach-action-btn" title="مشاهده" aria-label="مشاهده"><i class="bi bi-eye"></i></a>
-
+                        {% if organization.branch_count == 0 %}
+                        <button type="button" class="coach-action-btn" title="حذف مجموعه" aria-label="حذف مجموعه {{ organization.name }}" onclick="openOrganizationDeleteModal('{% url 'clubs:organization_delete' organization.pk %}', '{{ organization.name|escapejs }}')"><i class="bi bi-trash"></i></button>
+                        {% endif %}
                     </div>
                 </div>
                 <div class="organization-branches-preview">

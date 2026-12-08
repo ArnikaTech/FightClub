@@ -28,6 +28,17 @@ class OrganizationMembershipTests(TestCase):
             slug="organization-b",
         )
 
+    def test_empty_organization_can_be_deleted_from_organization_list(self):
+        self.user.is_super_manager = True
+        self.user.save(update_fields=["is_super_manager"])
+        self.client.force_login(self.user)
+
+        page = self.client.get(reverse("clubs:organization_list"))
+        self.assertContains(page, reverse("clubs:organization_delete", args=[self.organization_a.pk]))
+        response = self.client.post(reverse("clubs:organization_delete", args=[self.organization_a.pk]))
+        self.assertRedirects(response, reverse("clubs:organization_list"))
+        self.assertFalse(Organization.objects.filter(pk=self.organization_a.pk).exists())
+
     def test_user_can_be_member_of_multiple_organizations(self):
         OrganizationMembership.objects.create(
             user=self.user,
