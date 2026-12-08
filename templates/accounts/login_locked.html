@@ -1,0 +1,140 @@
+{% extends 'base.html' %}
+
+{% block title %}ورود موقتاً مسدود شد | باشگاه ستاره‌ها{% endblock %}
+
+{% block extra_css %}
+<style>
+    .lockout-page {
+        min-height: 100svh;
+        box-sizing: border-box;
+        display: grid;
+        place-items: center;
+        padding: 14px;
+        position: relative;
+        overflow: hidden;
+        color: #f7f8fc;
+        background:
+            radial-gradient(ellipse at 14% 16%, rgba(255, 101, 72, .16), transparent 36%),
+            radial-gradient(ellipse at 88% 84%, rgba(88, 109, 232, .16), transparent 34%),
+            #101522;
+    }
+    .lockout-orb {
+        position: absolute;
+        width: 250px;
+        height: 250px;
+        border: 1px solid rgba(255,255,255,.055);
+        border-radius: 50%;
+        pointer-events: none;
+    }
+    .lockout-orb::before, .lockout-orb::after {
+        content: "";
+        position: absolute;
+        inset: 24px;
+        border: 1px solid rgba(255,255,255,.04);
+        border-radius: inherit;
+    }
+    .lockout-orb::after { inset: 50px; }
+    .lockout-orb-one { top: -145px; right: -100px; }
+    .lockout-orb-two { bottom: -170px; left: -110px; width: 310px; height: 310px; }
+    .lockout-card {
+        width: min(100%, 470px);
+        position: relative;
+        z-index: 1;
+        padding: clamp(22px, 5vw, 34px);
+        border: 1px solid rgba(255,255,255,.11);
+        border-radius: 26px;
+        background: linear-gradient(145deg, rgba(35,41,57,.97), rgba(24,29,42,.97));
+        box-shadow: 0 24px 72px rgba(0,0,0,.38), inset 0 1px rgba(255,255,255,.06);
+        text-align: center;
+        animation: lockout-appear .45s ease-out both;
+    }
+    @keyframes lockout-appear { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    .lockout-icon-wrap {
+        width: 70px;
+        height: 70px;
+        margin: 0 auto 15px;
+        display: grid;
+        place-items: center;
+        border: 1px solid rgba(255,139,112,.24);
+        border-radius: 22px;
+        color: #ff9b83;
+        background: linear-gradient(145deg, rgba(255,101,72,.2), rgba(255,101,72,.06));
+        box-shadow: 0 10px 28px rgba(255,82,58,.11);
+    }
+    .lockout-icon-wrap i { font-size: 33px; line-height: 1; }
+    .lockout-reason {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 6px 11px;
+        border: 1px solid rgba(255,139,112,.2);
+        border-radius: 999px;
+        color: #ffae9a;
+        background: rgba(255,101,72,.08);
+        font-size: .78rem;
+        font-weight: 700;
+    }
+    .lockout-card h1 { margin: 13px 0 8px; font-size: clamp(1.35rem, 5vw, 1.75rem); font-weight: 800; }
+    .lockout-lead { max-width: 360px; margin: 0 auto; color: #b9bfcc; line-height: 1.8; font-size: .92rem; }
+    .lockout-wait {
+        margin: 18px 0 16px;
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        border: 1px solid rgba(255,255,255,.075);
+        border-radius: 15px;
+        background: rgba(255,255,255,.035);
+        color: #e8ebf2;
+        font-size: .88rem;
+        font-weight: 700;
+    }
+    .lockout-wait i { color: #ffd18b; font-size: 18px; }
+    .lockout-actions { display: grid; gap: 12px; }
+    .lockout-primary {
+        min-height: 46px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border-radius: 13px;
+        color: #fff;
+        background: linear-gradient(110deg, #f05b43, #d93d35);
+        box-shadow: 0 8px 20px rgba(222,66,53,.19);
+        text-decoration: none;
+        font-weight: 700;
+        transition: transform .18s ease, filter .18s ease;
+    }
+    .lockout-primary:hover { color: #fff; filter: brightness(1.08); transform: translateY(-1px); }
+    .lockout-home { color: #aeb5c4; font-size: .82rem; text-decoration: none; }
+    .lockout-home:hover { color: #fff; }
+    @media (max-height: 520px) {
+        .lockout-page { padding-block: 8px; }
+        .lockout-card { padding-block: 14px; }
+        .lockout-icon-wrap { width: 54px; height: 54px; margin-bottom: 9px; border-radius: 17px; }
+        .lockout-icon-wrap i { font-size: 26px; }
+        .lockout-card h1 { margin: 8px 0 5px; }
+        .lockout-wait { margin: 10px 0; padding-block: 8px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .lockout-card { animation: none; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="lockout-page" role="main">
+    <div class="lockout-orb lockout-orb-one" aria-hidden="true"></div>
+    <div class="lockout-orb lockout-orb-two" aria-hidden="true"></div>
+    <section class="lockout-card" aria-labelledby="lockout-title">
+        <div class="lockout-icon-wrap" aria-hidden="true"><i class="bi bi-shield-lock-fill"></i></div>
+        <div class="lockout-reason"><i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i> ۵ تلاش ناموفق</div>
+        <h1 id="lockout-title">ورود موقتاً مسدود شد</h1>
+        <p class="lockout-lead">به‌دلیل ۵ بار وارد کردن رمز اشتباه، ورود به این حساب از این شبکه موقتاً متوقف شده است.</p>
+        <div class="lockout-wait"><i class="bi bi-hourglass-split" aria-hidden="true"></i><span>۱۵ دقیقه دیگر دوباره تلاش کنید</span></div>
+        <div class="lockout-actions">
+            <a class="lockout-primary" href="{% url 'accounts:login' %}"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> بازگشت به صفحهٔ ورود</a>
+            <a class="lockout-home" href="{% url 'accounts:landing' %}">صفحهٔ اصلی</a>
+        </div>
+    </section>
+</main>
+{% endblock %}

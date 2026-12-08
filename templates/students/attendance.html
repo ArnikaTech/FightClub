@@ -13,12 +13,12 @@
         </div>
         
         <!-- انتخاب تاریخ و شیفت -->
-        <form method="get" class="date-card animate__animated animate__fadeIn" style="flex-wrap:wrap;gap:8px;align-items:end;">
-            <div>
+        <form method="get" id="attendanceFilterForm" class="date-card animate__animated animate__fadeIn" style="flex-wrap:wrap;gap:8px;align-items:end;">
+            <div style="flex:0 0 auto;">
                 <label class="form-label-sm">تاریخ</label>
-                <input type="text" name="date" class="input-glass" value="{{ today|jformat:'%Y/%m/%d' }}" style="width:140px;">
+                <input type="text" name="date" class="input-glass" value="{{ today|jformat:'%Y/%m/%d' }}" style="width:140px;height:46px;border-radius:12px;padding:0 14px;">
             </div>
-            <div style="flex:1;">
+            <div style="flex:1;min-width:180px;">
                 <label class="form-label-sm">شیفت</label>
                 <select name="shift" class="input-glass" onchange="this.form.submit()">
                     <option value="">-- انتخاب شیفت --</option>
@@ -28,6 +28,14 @@
                 </select>
             </div>
         </form>
+        <style>
+            @media (max-width: 767px) {
+                #attendanceFilterForm { flex-direction: column; align-items: stretch !important; }
+                #attendanceFilterForm > div { width: 100%; flex: 1 1 auto !important; }
+                #attendanceFilterForm input[name="date"],
+                #attendanceFilterForm select[name="shift"] + .select2-container { width: 100% !important; }
+            }
+        </style>
         
         {% if selected_shift %}
         <!-- آمار -->
@@ -68,7 +76,7 @@
                                 {% if s.unpaid_month_count %}
                                 <button type="button"
                                         class="btn btn-sm btn-outline-danger debt-months-btn"
-                                        style="padding:2px 7px;font-size:0.75rem;"
+                                        style="padding:2px 7px;font-size:0.75rem;background:#dc3545 !important;border-color:#dc3545 !important;color:#fff !important;"
                                         onclick="event.stopPropagation(); openDebtMonthsModal(this)"
                                         data-student-name="{{ s.user.get_full_name }}"
                                         data-months="{{ s.unpaid_months|join:'|' }}"
@@ -82,7 +90,7 @@
                                 {% if days is not None %}
                                 {% if days <= 7 %}<span style="color:#ff9800;"><span class="status-dot" style="background:#ff9800;"></span> بیمه {{ days }} روز</span>
                                 {% else %}<span style="color:#34c759;"><span class="status-dot active"></span> بیمه {{ days }} روز</span>{% endif %}
-                                {% else %}<span style="color:var(--primary);"><span class="status-dot" style="background:var(--primary);"></span> بیمه منقضی</span>{% endif %}
+                                {% else %}<span style="color:#ff6b6b;font-weight:600;"><span class="status-dot" style="background:#ff6b6b;"></span> بیمه منقضی</span>{% endif %}
                                 {% endwith %}
                                 
                             </div>

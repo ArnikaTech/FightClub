@@ -3,10 +3,10 @@ from .models import Payment, Expense
 
 @admin.register(Payment)
 class PaymentAdmin(admin.ModelAdmin):
-    list_display = ['student', 'amount', 'payment_date', 'month', 'method']
-    list_filter = [ 'method', 'payment_date']
+    list_display = ['student', 'club', 'amount', 'payment_date', 'month', 'method']
+    list_filter = ['club', 'method', 'payment_date']
     search_fields = ['student__user__first_name', 'student__user__last_name']
-    autocomplete_fields = ['student']
+    autocomplete_fields = ['student', 'club']
 
 @admin.register(Expense)
 class ExpenseAdmin(admin.ModelAdmin):

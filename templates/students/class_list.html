@@ -11,7 +11,7 @@
         
         <div class="page-header animate__animated animate__fadeIn">
             <div><h1 class="page-title">کلاس‌ها <span>{{ classes.count }} کلاس</span></h1></div>
-            <button onclick="openClassModal()" class="btn-add"><i class="bi bi-plus-lg"></i><span class="btn-add-text">کلاس جدید</span></button>
+            {% if not user.is_super_manager %}<button onclick="openClassModal()" class="btn-add"><i class="bi bi-plus-lg"></i><span class="btn-add-text">کلاس جدید</span></button>{% endif %}
         </div>
         
         <div class="coach-list-page">
@@ -25,11 +25,11 @@
                         <span>{{ c.get_gender_display }}</span><span>{{ c.shifts.count }} شیفت</span>
                     </div>
                 </div>
-                <div class="coach-actions">
+                {% if not user.is_super_manager %}<div class="coach-actions">
                     <a href="{% url 'students:shift_list' c.id %}" class="coach-action-btn"><i class="bi bi-clock"></i></a>
                     <button onclick="editClass({{ c.id }}, '{{ c.name|escapejs }}', {{ c.club_id }}, {{ c.sport_id }}, '{{ c.gender }}')" class="coach-action-btn edit"><i class="bi bi-pencil"></i></button>
                     <button onclick="confirmClassDelete('{% url 'students:class_delete' c.id %}', '{{ c.name|escapejs }}')" class="coach-action-btn delete"><i class="bi bi-trash"></i></button>
-                </div>
+                </div>{% endif %}
             </div>
             {% empty %}<div class="text-center py-5 text-muted" style="grid-column:1/-1;">کلاسی ثبت نشده</div>{% endfor %}
         </div>
@@ -88,9 +88,9 @@
         document.getElementById('classModalTitle').textContent='ویرایش کلاس';
         document.getElementById('classForm').action='/students/classes/'+id+'/edit/';
         document.getElementById('className').value=name;
-        document.getElementById('classClub').value=club;
-        document.getElementById('classSport').value=sport;
-        document.getElementById('classGender').value=gender;
+        $('#classClub').val(String(club)).trigger('change');
+        $('#classSport').val(String(sport)).trigger('change');
+        $('#classGender').val(gender).trigger('change');
         document.getElementById('classModalOverlay').classList.add('show');
         document.getElementById('classModal').classList.add('show');
     }

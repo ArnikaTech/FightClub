@@ -16,7 +16,7 @@
                 <div class="profile-avatar">
                     {% if student.user.avatar %}<img src="{{ student.user.avatar.url }}">{% else %}<i class="bi bi-person-fill"></i>{% endif %}
                 </div>
-                {% if user.is_super_manager or user.is_club_manager %}
+                {% if user.is_super_manager or has_club_management %}
                 <label class="avatar-edit-btn" style="cursor:pointer;">
                     <i class="bi bi-camera"></i>
                     <input type="file" form="avatarForm" name="avatar" accept="image/*" onchange="this.form.submit()" style="display:none;">
@@ -88,7 +88,7 @@
         <div class="info-card animate__animated animate__fadeInUp">
             <div class="info-title">
                 <i class="bi bi-building"></i> عضویت در باشگاه‌ها
-                {% if user.is_super_manager or user.is_club_manager %}
+                {% if user.is_super_manager or has_club_management %}
                 <a href="{% url 'students:student_edit' student.pk %}" class="btn-call" style="float:left;" title="مدیریت عضویت‌ها"><i class="bi bi-pencil"></i></a>
                 {% endif %}
             </div>
@@ -108,8 +108,7 @@
 
         <div class="info-card animate__animated animate__fadeInUp">
             <div class="info-title"><i class="bi bi-cash-coin"></i> تاریخچه شهریه</div>
-            <div style="max-height:200px;overflow-y:auto;">
-                {% for due in student.fee_dues.all %}
+            <div{% if scroll_fee_history %} style="max-height:180px;overflow-y:auto;overscroll-behavior:contain;"{% endif %}>
                 {% for due in student.fee_dues.all %}
                 <div class="info-row">
                     <span class="info-label">
@@ -133,7 +132,6 @@
                         <button onclick="confirmDeleteFee({{ due.id }}, '{{ due.month }}')" class="btn-call" style="background:rgba(255,77,46,0.15);color:var(--primary);"><i class="bi bi-trash"></i></button>
                     </span>
                 </div>
-                {% endfor %}
                 {% empty %}
                 <div class="text-center py-3 text-muted">تاریخچه‌ای ثبت نشده</div>
                 {% endfor %}
@@ -142,12 +140,14 @@
         
         <div class="info-card animate__animated animate__fadeInUp">
             <div class="info-title"><i class="bi bi-shield-check"></i> تاریخچه بیمه</div>
+            <div{% if scroll_insurance_history %} style="max-height:180px;overflow-y:auto;overscroll-behavior:contain;"{% endif %}>
             {% for insurance in student.insurances.all %}
             <div class="info-row">
                 <span class="info-label">{{ insurance.start_date|jformat:"%Y/%m/%d" }} تا {{ insurance.expiry_date|jformat:"%Y/%m/%d" }}</span>
                 <span class="info-value">{% if insurance.is_active %}🟢 فعال{% else %}🔴 منقضی{% endif %}</span>
             </div>
             {% empty %}<div class="text-center py-3 text-muted">بیمه‌ای ثبت نشده</div>{% endfor %}
+            </div>
         </div>
         
         <div class="info-card animate__animated animate__fadeInUp">

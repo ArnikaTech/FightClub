@@ -4,8 +4,8 @@ from django.urls import reverse
 import jdatetime
 
 from apps.accounts.models import User
-from apps.clubs.models import City, Club, ClubMembership, Organization, Province
-from apps.students.models import Student
+from apps.clubs.models import City, Club, ClubMembership, Organization, OrganizationMembership, Province, Sport
+from apps.students.models import ClassGroup, Enrollment, Shift, Student
 from .models import Expense, FeeDue, Payment
 
 
@@ -48,8 +48,12 @@ class FinanceTenantAccessTests(TestCase):
             last_name='ب',
             is_club_manager=True,
         )
-        ClubMembership.objects.create(user=cls.manager_a, club=cls.club_a, role='manager')
-        ClubMembership.objects.create(user=cls.manager_b, club=cls.club_b, role='manager')
+        OrganizationMembership.objects.create(
+            user=cls.manager_a, organization=cls.organization_a, role='manager'
+        )
+        OrganizationMembership.objects.create(
+            user=cls.manager_b, organization=cls.organization_b, role='manager'
+        )
 
         student_user = User.objects.create_user(
             phone='09120000003',
@@ -88,6 +92,55 @@ class FinanceTenantAccessTests(TestCase):
             amount=100000,
             is_paid=False,
         )
+
+    def create_branch_manager(self):
+        user = User.objects.create_user(
+            phone='09129998881', password='test-password',
+            first_name='مدیر', last_name='شعبه', is_club_manager=True,
+        )
+        ClubMembership.objects.create(user=user, club=self.club_a, role='manager')
+        return user
+
+    def test_branch_manager_can_follow_up_fees_but_cannot_open_financial_ledgers(self):
+        branch_manager = self.create_branch_manager()
+        self.client.force_login(branch_manager)
+
+        self.assertEqual(self.client.get(reverse('finance:debtor_list')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('finance:report')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('finance:report_export')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('finance:payment_list')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('finance:payment_add')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('finance:expense_list')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('finance:expense_add')).status_code, 403)
+
+    def test_branch_manager_can_record_tuition_for_an_accessible_student(self):
+        branch_manager = self.create_branch_manager()
+        self.client.force_login(branch_manager)
+        today = jdatetime.date.today()
+
+        response = self.client.post(
+            reverse('finance:fee_add', args=[self.student.pk]),
+            {'month': f'{today.year}/{today.month:02d}', 'amount': '65000'},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(FeeDue.objects.filter(
+            student=self.student, month=f'{today.year}/{today.month:02d}', is_paid=True
+        ).exists())
+        self.assertEqual(
+            Payment.objects.filter(student=self.student, amount=65000).count(), 1
+        )
+
+    def test_branch_manager_cannot_edit_or_delete_fee_records(self):
+        branch_manager = self.create_branch_manager()
+        self.client.force_login(branch_manager)
+
+        self.assertEqual(self.client.post(
+            reverse('finance:fee_edit', args=[self.fee_due.pk]), {'amount': '1'}
+        ).status_code, 403)
+        self.assertEqual(self.client.post(
+            reverse('finance:fee_delete', args=[self.fee_due.pk])
+        ).status_code, 403)
 
     def test_manager_cannot_open_payment_from_another_organization(self):
         self.client.force_login(self.manager_a)
@@ -164,6 +217,21 @@ class FinanceTenantAccessTests(TestCase):
             FeeDue.objects.filter(student=self.other_student, month='1405/02').exists()
         )
 
+    def test_platform_owner_can_create_business_finance_records(self):
+        owner = User.objects.create_user(
+            phone='09120000005', password='test-password', is_super_manager=True
+        )
+        self.client.force_login(owner)
+
+        response = self.client.post(reverse('finance:payment_add'), {
+            'student': self.student.pk, 'amount': '5000',
+            'payment_date': '1405/01/12', 'month': '1405/01',
+        })
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Payment.objects.count(), 2)
+        self.assertEqual(Payment.objects.order_by('-pk').first().club_id, self.student.club_id)
+
     def test_manager_can_access_payment_in_their_own_organization(self):
         own_payment = Payment.objects.create(
             student=self.student,
@@ -178,3 +246,207 @@ class FinanceTenantAccessTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+
+    def test_report_summarizes_selected_period_and_managed_scope(self):
+        today = jdatetime.date.today()
+        income_user = User.objects.create_user(
+            phone='09120000007', password='test-password',
+            first_name='هنرجوی', last_name='پرداخت‌کننده',
+        )
+        income_student = Student.objects.create(
+            user=income_user, club=self.club_a, student_code='REPORT-INCOME-001',
+        )
+        Payment.objects.create(
+            student=income_student,
+            amount=125000,
+            payment_date=today,
+            month=f'{today.year}/{today.month:02d}',
+        )
+        Expense.objects.create(
+            club=self.club_a,
+            title='هزینه گزارش',
+            amount=25000,
+            expense_date=today,
+            category='rent',
+        )
+        sport = Sport.objects.create(name='رشته گزارش مالی')
+        class_group = ClassGroup.objects.create(
+            club=self.club_a, sport=sport, name='کلاس گزارش مالی'
+        )
+        shift = Shift.objects.create(
+            class_group=class_group, name='شیفت گزارش مالی', days='saturday',
+            start_time='09:00', end_time='10:00',
+        )
+        Enrollment.objects.create(
+            student=self.student, shift=shift, monthly_fee=50000, enrolled_at=today,
+        )
+        FeeDue.objects.create(
+            student=self.student,
+            month=f'{today.year}/{today.month:02d}',
+            amount=50000,
+            is_paid=False,
+        )
+        self.client.force_login(self.manager_a)
+
+        response = self.client.get(reverse('finance:report'), {'period': '6'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['total_income'], 125000)
+        self.assertEqual(response.context['total_expense'], 25000)
+        self.assertEqual(response.context['balance'], 100000)
+        self.assertEqual(response.context['unpaid_due_amount'], 50000)
+        self.assertEqual(response.context['period_months'], 6)
+        self.assertEqual(len(response.context['chart_months']), 6)
+        self.assertEqual(response.context['expense_categories'][0]['total'], 25000)
+        self.assertEqual(response.context['payment_methods'][0]['percentage'], 100.0)
+        self.assertEqual(response.context['current_income'], 125000)
+
+    def test_month_comparison_compares_equal_elapsed_days(self):
+        today = jdatetime.date.today()
+        current_start = jdatetime.date(today.year, today.month, 1)
+        if today.month == 1:
+            previous_start = jdatetime.date(today.year - 1, 12, 1)
+        else:
+            previous_start = jdatetime.date(today.year, today.month - 1, 1)
+        previous_days = (current_start - previous_start).days
+        previous_cutoff = previous_start + jdatetime.timedelta(days=min(today.day, previous_days))
+        Payment.objects.create(
+            student=self.student, club=self.club_a, amount=2000,
+            payment_date=today, month=f'{today.year}/{today.month:02d}',
+        )
+        Payment.objects.create(
+            student=self.student, club=self.club_a, amount=1000,
+            payment_date=previous_start, month=f'{previous_start.year}/{previous_start.month:02d}',
+        )
+        if previous_cutoff < current_start:
+            Payment.objects.create(
+                student=self.student, club=self.club_a, amount=10000,
+                payment_date=previous_cutoff,
+                month=f'{previous_start.year}/{previous_start.month:02d}',
+            )
+        self.client.force_login(self.manager_a)
+
+        response = self.client.get(reverse('finance:report'), {'period': '6'})
+
+        self.assertEqual(response.context['current_income'], 2000)
+        self.assertEqual(response.context['previous_income'], 1000)
+        self.assertEqual(response.context['income_change']['kind'], 'percent')
+        self.assertEqual(response.context['income_change']['percentage'], 100.0)
+
+    def test_extreme_month_growth_is_shown_as_multiple_and_amount_delta(self):
+        today = jdatetime.date.today()
+        previous_month_start = (
+            jdatetime.date(today.year - 1, 12, 1)
+            if today.month == 1
+            else jdatetime.date(today.year, today.month - 1, 1)
+        )
+        Payment.objects.create(
+            student=self.student, club=self.club_a, amount=900,
+            payment_date=today, month=f'{today.year}/{today.month:02d}',
+        )
+        Payment.objects.create(
+            student=self.student, club=self.club_a, amount=30,
+            payment_date=previous_month_start,
+            month=f'{previous_month_start.year}/{previous_month_start.month:02d}',
+        )
+        self.client.force_login(self.manager_a)
+
+        response = self.client.get(reverse('finance:report'), {'period': '6'})
+
+        self.assertEqual(response.context['income_change']['kind'], 'multiple')
+        self.assertEqual(response.context['income_change']['multiple'], 30.0)
+        self.assertEqual(response.context['income_change']['difference'], 870)
+
+    def test_manager_cannot_filter_report_to_an_unmanaged_branch(self):
+        today = jdatetime.date.today()
+        Payment.objects.create(
+            student=self.student, club=self.club_a, amount=7000,
+            payment_date=today, month=f'{today.year}/{today.month:02d}',
+        )
+        self.client.force_login(self.manager_a)
+
+        response = self.client.get(
+            reverse('finance:report'), {'period': '6', 'club': self.club_b.pk}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.context['selected_club'])
+        self.assertEqual(response.context['total_income'], 7000)
+
+    def test_platform_owner_can_filter_report_and_export_by_branch(self):
+        today = jdatetime.date.today()
+        Payment.objects.create(
+            student=self.student, club=self.club_a, amount=10000,
+            payment_date=today, month=f'{today.year}/{today.month:02d}',
+            description='دریافتی شعبه الف',
+        )
+        Payment.objects.create(
+            student=self.other_student, club=self.club_b, amount=20000,
+            payment_date=today, month=f'{today.year}/{today.month:02d}',
+            description='دریافتی شعبه ب',
+        )
+        owner = User.objects.create_user(
+            phone='09120000006', password='test-password', is_super_manager=True
+        )
+        self.client.force_login(owner)
+
+        response = self.client.get(
+            reverse('finance:report'), {'period': '6', 'club': self.club_b.pk}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['selected_club'], self.club_b)
+        self.assertEqual(response.context['total_income'], 20000)
+
+        export = self.client.get(
+            reverse('finance:report_export'), {'period': '6', 'club': self.club_b.pk}
+        )
+        content = export.content.decode('utf-8-sig')
+        self.assertIn('دریافتی شعبه ب', content)
+        self.assertNotIn('دریافتی شعبه الف', content)
+
+    def test_reposting_fee_updates_its_receipt_instead_of_duplicating_income(self):
+        today = jdatetime.date.today()
+        month = f'{today.year}/{today.month:02d}'
+        paid_at = f'{today.year}/{today.month:02d}/{today.day:02d}'
+        self.client.force_login(self.manager_a)
+        payment_count_before = Payment.objects.count()
+        post_data = {'month': month, 'amount': '80000', 'paid_at': paid_at}
+
+        first_response = self.client.post(
+            reverse('finance:fee_add', args=[self.student.pk]), post_data
+        )
+        second_response = self.client.post(
+            reverse('finance:fee_add', args=[self.student.pk]), post_data
+        )
+
+        self.assertEqual(first_response.status_code, 302)
+        self.assertEqual(second_response.status_code, 302)
+        self.assertEqual(Payment.objects.count(), payment_count_before + 1)
+        self.assertEqual(
+            Payment.objects.filter(
+                student=self.student, month=month, description=f'شهریه {month}'
+            ).count(),
+            1,
+        )
+
+    def test_report_export_is_csv_and_respects_tenant_scope(self):
+        today = jdatetime.date.today()
+        Payment.objects.create(
+            student=self.student,
+            amount=32000,
+            payment_date=today,
+            month=f'{today.year}/{today.month:02d}',
+            description='پرداخت مجموعه الف',
+        )
+        self.client.force_login(self.manager_a)
+
+        response = self.client.get(
+            reverse('finance:report_export'), {'period': '12'}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response['Content-Type'].startswith('text/csv'))
+        content = response.content.decode('utf-8-sig')
+        self.assertIn('پرداخت مجموعه الف', content)
+        self.assertNotIn('هنرجوی ب', content)
+        self.assertNotIn('هزینه شعبه ب', content)

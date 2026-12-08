@@ -15,6 +15,10 @@ class Payment(models.Model):
     ]
     
     student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name='payments', verbose_name='هنرجو')
+    club = models.ForeignKey(
+        Club, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='payments', verbose_name='شعبه',
+    )
     amount = models.DecimalField('مبلغ (تومان)', max_digits=12, decimal_places=0)
     payment_date = jmodels.jDateField('تاریخ پرداخت')
     month = models.CharField('ماه متناظر', max_length=20)

@@ -3,60 +3,41 @@
 {% block title %}{{ organization.name }} | جزئیات مجموعه{% endblock %}
 {% block content %}
 <style>
-.organization-detail-header { margin-bottom:18px; }
-.organization-back-btn {
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    flex:0 0 auto;
-    width:auto;
-    gap:6px;
-    white-space:nowrap;
-}
-.organization-summary-card {
-    background:var(--card-bg);border:1px solid var(--border-glass);
-    border-radius:16px;padding:18px;margin-bottom:24px;
-}
-.organization-summary-top { display:flex;align-items:center;gap:14px; }
-.organization-summary-icon {
-    width:54px;height:54px;flex-shrink:0;border-radius:15px;
-    display:flex;align-items:center;justify-content:center;
-    background:var(--input-bg);border:1px solid var(--border-glass);
-    font-size:24px;color:var(--text-muted);
-}
-.organization-summary-name { font-size:var(--font-size-lg);font-weight:700;overflow-wrap:anywhere; }
-.organization-summary-meta { display:flex;flex-wrap:wrap;gap:12px;margin-top:7px;color:var(--text-muted);font-size:var(--font-size-xs); }
-.organization-section-title { font-size:var(--font-size-base);font-weight:700;margin:0 0 12px; }
-.organization-branch-card { display:flex;align-items:center;gap:12px; }
-.organization-branch-card .coach-info-page { min-width:0; }
-.organization-branch-location { color:var(--text-muted);font-size:var(--font-size-xs);margin-top:4px; }
-.organization-branch-state { margin-right:auto;font-size:var(--font-size-xs);white-space:nowrap; }
-.organization-empty-state {
-    text-align:center;padding:32px 16px;border:1px dashed var(--border-glass);
-    border-radius:14px;color:var(--text-muted);background:var(--card-bg);
-}
-@media(max-width:575px) {
-    .organization-summary-card { padding:14px; }
-    .organization-branch-card { align-items:flex-start; }
-    .organization-branch-state { margin-right:0; }
-}
+.organization-summary-card,.organization-panel-card{background:var(--card-bg);border:1px solid var(--border-glass);border-radius:16px;padding:18px;margin-bottom:20px}
+.organization-summary-top{display:flex;align-items:center;gap:14px}
+.organization-summary-icon{width:54px;height:54px;flex:0 0 auto;border-radius:15px;display:grid;place-items:center;background:var(--input-bg);font-size:24px}
+.organization-summary-name{font-size:var(--font-size-lg);font-weight:700;overflow-wrap:anywhere}
+.organization-summary-meta{display:flex;flex-wrap:wrap;gap:12px;margin-top:7px;color:var(--text-muted);font-size:var(--font-size-xs)}
+.organization-detail-actions{display:flex;flex-wrap:wrap;gap:8px}
+.organization-edit-form{margin-top:18px;max-width:560px}
+.organization-edit-row{display:flex;gap:8px;margin-top:6px}
+.organization-edit-row .input-glass{min-width:0}
+@media(max-width:575px){.organization-edit-row{flex-direction:column}.organization-edit-row>*{width:100%}}
+.organization-detail-actions .btn-add,.organization-detail-actions .btn-cancel-sm{white-space:normal;text-align:center}
+.organization-branch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));grid-auto-rows:1fr;justify-content:start;gap:12px}
+.organization-panel-card > .organization-section-title{font-size:var(--font-size-sm);font-weight:700}
+.organization-branch-card{height:100%;padding:16px;border:1px solid var(--border-glass);border-radius:14px;background:var(--card-bg)}
+.organization-branch-name{font-weight:700;font-size:var(--font-size-base);overflow-wrap:anywhere}
+.organization-branch-meta{margin-top:7px;color:var(--text-muted);font-size:var(--font-size-xs)}
+.organization-empty-state{text-align:center;padding:30px 16px;border:1px dashed var(--border-glass);border-radius:14px;color:var(--text-muted)}
+@media(max-width:575px){.organization-summary-card,.organization-panel-card{padding:14px}.organization-detail-actions{display:grid;grid-template-columns:1fr;width:100%}.organization-detail-actions>*{width:100%;min-width:0;min-height:44px;border-radius:12px;justify-content:center;white-space:normal}}
 </style>
 <div class="dashboard-layout">
     {% include 'partials/_sidebar.html' %}{% include 'partials/_mobile_nav.html' %}
     <main class="dashboard-main">
         {% include 'partials/_notif_bar.html' %}
-        <div class="page-header organization-detail-header">
-            <div>
-                <h1 class="page-title">جزئیات مجموعه</h1>
-                <p class="text-muted mb-0">اطلاعات مجموعه و شعبه‌های زیرمجموعه</p>
+        <div class="page-header">
+            <div><h1 class="page-title">جزئیات مجموعه</h1><p class="text-muted mb-0">اطلاعات مجموعه و شعبه‌های زیرمجموعه</p></div>
+            <div class="organization-detail-actions">
+                {% if can_manage_branch_staff %}<a href="{% url 'clubs:access_management' %}?scope_org={{ organization.pk }}" class="btn-add"><i class="bi bi-shield-lock"></i> مدیریت مدیران و دسترسی‌ها</a>{% endif %}
+                {% if user.is_super_manager %}<a href="{% url 'clubs:organization_list' %}" class="btn-cancel-sm"><i class="bi bi-arrow-right"></i> بازگشت</a>{% else %}<a href="{% url 'clubs:access_management' %}?scope_org={{ organization.pk }}" class="btn-cancel-sm"><i class="bi bi-arrow-right"></i> بازگشت</a>{% endif %}
             </div>
-            <a href="{% url 'clubs:organization_list' %}" class="btn-cancel-sm organization-back-btn"><i class="bi bi-arrow-right"></i> بازگشت</a>
         </div>
 
         <section class="organization-summary-card">
             <div class="organization-summary-top">
                 <div class="organization-summary-icon"><i class="bi bi-diagram-3-fill"></i></div>
-                <div style="min-width:0;">
+                <div style="min-width:0">
                     <div class="organization-summary-name">{{ organization.name }}</div>
                     <div class="organization-summary-meta">
                         <span><i class="bi bi-building"></i> {{ organization.branch_count }} شعبه</span>
@@ -65,27 +46,28 @@
                     </div>
                 </div>
             </div>
+            {% if can_manage_branch_staff %}
+            <form method="post" action="{% url 'clubs:organization_edit' organization.pk %}" class="organization-edit-form">
+                {% csrf_token %}
+                <label class="form-label-sm" for="organizationName">نام مجموعه</label>
+                <div class="organization-edit-row"><input id="organizationName" name="name" class="input-glass" value="{{ organization.name }}" maxlength="200" required><button type="submit" class="btn-add">ذخیره نام</button></div>
+            </form>
+            {% endif %}
         </section>
 
-        <h2 class="organization-section-title">شعبه‌های مجموعه</h2>
-        <div class="coach-list-page">
-            {% for branch in organization.branches.all %}
-            <article class="coach-card-page organization-branch-card">
-                <div class="coach-avatar-page"><i class="bi bi-building"></i></div>
-                <div class="coach-info-page">
-                    <div class="coach-name-page">{{ branch.name }}</div>
-                    <div class="organization-branch-location"><i class="bi bi-geo-alt"></i> {{ branch.city.name }}، {{ branch.province.name }}</div>
-                    {% if branch.phone %}<div class="organization-branch-location"><i class="bi bi-telephone"></i> {{ branch.phone }}</div>{% endif %}
-                </div>
-                <span class="organization-branch-state">{% if branch.is_active %}فعال{% else %}غیرفعال{% endif %}</span>
-            </article>
-            {% empty %}
-            <div class="organization-empty-state">
-                <i class="bi bi-building" style="font-size:2rem;display:block;margin-bottom:10px;"></i>
-                هنوز شعبه‌ای برای این مجموعه ثبت نشده است.
+        <section class="organization-panel-card">
+            <h2 class="organization-section-title">شعبه‌های این مجموعه</h2>
+            <div class="organization-branch-grid">
+                {% for branch in organization.branches.all %}
+                <article class="organization-branch-card">
+                    <div class="organization-branch-name"><i class="bi bi-building"></i> {{ branch.name }}</div>
+                    <div class="organization-branch-meta"><i class="bi bi-geo-alt"></i> {{ branch.city.name }}، {{ branch.province.name }}</div>
+                    {% if branch.phone %}<div class="organization-branch-meta"><i class="bi bi-telephone"></i> {{ branch.phone }}</div>{% endif %}
+                    <div class="organization-branch-meta">{% if branch.is_active %}<span class="text-success">فعال</span>{% else %}<span class="text-muted">غیرفعال</span>{% endif %}</div>
+                </article>
+                {% empty %}<div class="organization-empty-state">هنوز شعبه‌ای برای این مجموعه ثبت نشده است.</div>{% endfor %}
             </div>
-            {% endfor %}
-        </div>
+        </section>
     </main>
     {% include 'partials/_bottom_nav.html' %}{% include 'partials/_bottom_sheet.html' %}{% include 'partials/_toast.html' %}
 </div>

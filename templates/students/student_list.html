@@ -14,7 +14,13 @@
         
         <div class="page-header animate__animated animate__fadeIn">
             <div>
-                <h1 class="page-title">هنرجویان <span>{{ students.count }} نفر</span></h1>
+                <h1 class="page-title">هنرجوها
+                    {% if request.GET.search or request.GET.club or request.GET.sport or request.GET.belt or request.GET.insurance %}
+                    <span class="student-filter-count" style="font-size:0.82rem;font-weight:400;color:var(--text-muted);">صافی: {{ filtered_student_count }} {% if request.GET.status == 'inactive' %}هنرجوی غیرفعال{% elif request.GET.status == 'all' %}هنرجو{% else %}هنرجوی فعال{% endif %}</span>
+                    {% else %}
+                    <span style="font-size:0.82rem;font-weight:400;color:var(--text-muted);">{{ student_count }} {{ student_count_label }}</span>
+                    {% endif %}
+                </h1>
                 <div class="page-subtitle">{{ today|jformat:"%Y/%m/%d" }}</div>
             </div>
             <div style="display:flex;gap:8px;">
@@ -78,13 +84,13 @@
                     <div class="coach-info-page">
                         <div class="coach-name-page">{{ s.user.get_full_name }} {% if s.is_birthday_today %}<span class="badge-birthday"><i class="bi bi-gift-fill"></i></span>{% endif %}</div>
                         <div class="coach-meta-page">
-                            <span>{{ s.get_current_belt_display }}</span><span>{{ s.club.name }}</span>{% if s.sport %}<span>{{ s.sport.name }}</span>{% endif %}
+                            <span>{{ s.club.name }}</span>{% if s.current_active_shift %}<span>{{ s.current_active_shift }}</span>{% endif %}{% if s.sport %}<span>{{ s.sport.name }}</span>{% endif %}<span>{{ s.get_current_belt_display }}</span>
                         </div>
                         <div class="coach-meta-page" style="margin-top:4px;">
                             {% if s.unpaid_month_count %}
                             <button type="button"
                                     class="btn btn-sm btn-outline-danger debt-months-btn"
-                                    style="padding:2px 7px;font-size:0.75rem;"
+                                    style="padding:2px 7px;font-size:0.75rem;background:#dc3545 !important;border-color:#dc3545 !important;color:#fff !important;"
                                     onclick="event.stopPropagation(); event.preventDefault(); openDebtMonthsModal(this)"
                                     data-student-name="{{ s.user.get_full_name|escape }}"
                                     data-months="{{ s.unpaid_months|join:'|' }}"
@@ -93,18 +99,12 @@
                                 {{ s.unpaid_month_count }} ماه بدهکار
                             </button>
                             {% endif %}
-                            {% if s.current_monthly_status == 'debtor' %}
-                            <span style="color:var(--primary);margin-right:4px;" title="بدهکار">
-                                <i class="bi bi-exclamation-triangle-fill"></i> بدهکار
-                            </span>
-                            {% endif %}
                             {% with days=s.insurance_days_left %}
                             {% if days is not None %}
                             {% if days <= 7 %}<span style="color:#ff9800;"><span class="status-dot" style="background:#ff9800;"></span> بیمه {{ days }} روز</span>
                             {% else %}<span style="color:#34c759;"><span class="status-dot active"></span> بیمه {{ days }} روز</span>{% endif %}
-                            {% else %}<span style="color:var(--primary);"><span class="status-dot" style="background:var(--primary);"></span> بیمه منقضی</span>{% endif %}
+                            {% else %}<span style="color:#ff6b6b;font-weight:600;"><span class="status-dot" style="background:#ff6b6b;"></span> بیمه منقضی</span>{% endif %}
                             {% endwith %}
-                            {% if s.age %}<span>{{ s.age }} ساله</span>{% endif %}
                         </div>
                     </div>
                     <div class="coach-actions">
