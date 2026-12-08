@@ -96,7 +96,6 @@ def site_settings(request):
             ).exists()
             has_finance_management = has_organization_management
     if request.user.is_authenticated:
-        from django.db.models import Q
         from apps.clubs.models import Organization
         if request.user.is_super_manager:
             organizations = Organization.objects.all().order_by('name')
