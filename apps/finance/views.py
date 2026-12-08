@@ -641,6 +641,8 @@ class FeeAddView(LoginRequiredMixin, UserPassesTestMixin, View):
                 )
 
         messages.success(request, f'شهریه {month} ثبت شد')
+        if request.POST.get('return_to') == 'debtor_list':
+            return redirect('finance:debtor_list')
         return redirect('students:student_detail', pk=student.pk)
 
 
@@ -736,9 +738,14 @@ class DebtorListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         # نمایش تعداد واقعی کل بدهکاران (نه فقط همین صفحه)
         context['total_debtors'] = self.object_list.count() if self.object_list else 0
         # برای مودال جزئیات بدهی، ماه انتخاب‌شده به‌عنوان ماه پرداخت‌نشده نمایش داده می‌شود.
+        clubs = managed_clubs_for(self.request.user)
         for student in context['debtors']:
             student.unpaid_months = [self.selected_month]
             student.unpaid_month_count = 1
+            student.expected_monthly_fee = student.enrollments.filter(
+                is_active=True,
+                shift__class_group__club__in=clubs,
+            ).aggregate(total=Sum('monthly_fee'))['total'] or 0
         # توجه: در ListView، self.object_list همان کوئری فیلتر شده است، اما اگر paginate_by فعال باشد،
         # تعداد واقعی کل آیتم‌ها در context['paginator'].count موجود است.
         

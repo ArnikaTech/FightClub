@@ -132,6 +132,28 @@ class FinanceTenantAccessTests(TestCase):
             Payment.objects.filter(student=self.student, amount=65000).count(), 1
         )
 
+    def test_debtor_list_offers_quick_fee_registration_with_enrollment_amount(self):
+        sport = Sport.objects.create(name='رشته پیگیری')
+        class_group = ClassGroup.objects.create(
+            club=self.club_a, sport=sport, name='کلاس پیگیری',
+        )
+        shift = Shift.objects.create(
+            class_group=class_group, name='شیفت پیگیری', days='saturday',
+            start_time='09:00', end_time='10:00',
+        )
+        Enrollment.objects.create(
+            student=self.student, shift=shift, monthly_fee=78000,
+            enrolled_at=jdatetime.date.today(),
+        )
+        branch_manager = self.create_branch_manager()
+        self.client.force_login(branch_manager)
+
+        response = self.client.get(reverse('finance:debtor_list'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'ثبت پرداخت')
+        self.assertContains(response, 'data-amount="78000"')
+
     def test_branch_manager_cannot_edit_or_delete_fee_records(self):
         branch_manager = self.create_branch_manager()
         self.client.force_login(branch_manager)
