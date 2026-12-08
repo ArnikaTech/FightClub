@@ -3,6 +3,28 @@
 {% load jformat %}
 
 {% block title %}بدهکاران | {{ site_settings.gym_name }}{% endblock %}
+{% block extra_css %}
+<style>
+    .debtor-search-form { display:grid; grid-template-columns:minmax(140px,180px) minmax(0,1fr); align-items:center; gap:10px; }
+    .debtor-search-form .debtor-month,
+    .debtor-search-input { width:100%; min-width:0; height:46px; box-sizing:border-box; border-radius:12px; }
+    .debtor-search-controls { min-width:0; display:flex; align-items:center; gap:8px; }
+    .debtor-search-submit,
+    .debtor-search-clear { width:46px; height:46px; min-width:46px; padding:0; display:inline-flex; align-items:center; justify-content:center; border-radius:12px; flex:0 0 46px; }
+    .debtor-search-submit i { font-size:1rem; }
+    .debtor-search-clear { border:1px solid var(--border-glass); color:var(--text-secondary); text-decoration:none; background:var(--input-bg); }
+    .debtor-search-clear:hover { color:var(--text-primary); background:var(--card-bg); }
+    .quick-fee-button { width:46px; height:46px; min-width:46px; padding:0; display:inline-flex; align-items:center; justify-content:center; border-radius:12px; flex:0 0 46px; }
+    .quick-fee-button span { display:none; }
+    .quick-fee-button i { font-size:1.15rem; }
+    @media(max-width:575px) {
+        .debtor-search-form { grid-template-columns:minmax(0,1fr); gap:8px; }
+        .debtor-search-form .debtor-month { width:100%; }
+        .debtor-search-controls { width:100%; }
+        .debtor-search-input { flex:1 1 auto; }
+    }
+</style>
+{% endblock %}
 {% block content %}
 <div class="dashboard-layout">
     {% include 'partials/_sidebar.html' %}{% include 'partials/_mobile_nav.html' %}
@@ -13,17 +35,17 @@
             <div><h1 class="page-title">⚠️ بدهکاران</h1></div>
         </div>
         
-        <form method="get" class="date-card debtor-search-form" style="margin-bottom:16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <select name="month" class="input-glass" style="width:auto;min-width:130px;">
+        <form method="get" class="date-card debtor-search-form" style="margin-bottom:16px;">
+            <select name="month" class="input-glass debtor-month" aria-label="ماه بدهی">
                 {% for m in months %}
                 <option value="{{ m }}" {% if m == selected_month %}selected{% endif %}>{{ m }}</option>
                 {% endfor %}
             </select>
-            <div style="display:flex;gap:8px;flex:1;min-width:min(100%,260px);">
-                <input type="search" name="q" value="{{ search_query }}" class="input-glass" placeholder="جستجوی نام، نام خانوادگی یا همراه" aria-label="جستجوی هنرجو">
-                <button type="submit" class="btn-add" style="white-space:nowrap;"><i class="bi bi-search"></i><span>جستجو</span></button>
+            <div class="debtor-search-controls">
+                <input type="search" name="q" value="{{ search_query }}" class="input-glass debtor-search-input" placeholder="جستجوی نام، نام خانوادگی یا همراه" aria-label="جستجوی هنرجو">
+                <button type="submit" class="btn-add debtor-search-submit" aria-label="جستجو" title="جستجو"><i class="bi bi-search" aria-hidden="true"></i><span class="visually-hidden">جستجو</span></button>
+                {% if search_query %}<a class="debtor-search-clear" href="?month={{ selected_month }}" aria-label="پاک کردن جستجو" title="پاک کردن جستجو"><i class="bi bi-x-lg" aria-hidden="true"></i></a>{% endif %}
             </div>
-            {% if search_query %}<a class="btn-cancel-sm" href="?month={{ selected_month }}">پاک‌کردن</a>{% endif %}
         </form>
         
         <div class="alert-card">
@@ -63,7 +85,7 @@
                             data-month="{{ selected_month }}"
                             data-amount="{{ s.expected_monthly_fee }}"
                             onclick="openQuickFeeModal(this)">
-                        <i class="bi bi-check-circle"></i><span>ثبت پرداخت</span>
+                        <i class="bi bi-cash-coin" aria-hidden="true"></i><span class="visually-hidden">ثبت پرداخت</span>
                     </button>
                 </div>
             </div>
