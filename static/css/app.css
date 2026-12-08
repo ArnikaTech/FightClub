@@ -4990,59 +4990,6 @@ body.light-mode .select2-results__option--highlighted[aria-selected] {
     background: #0d6efd !important;
 }
 
-/* Login/signup accessibility and spacing overrides for both dark and light themes. */
-.login-card .login-error {
-    margin: 0 0 18px;
-}
-
-.login-card > .alert-glass-danger {
-    margin: 0 0 12px;
-}
-
-.login-card > .alert-glass-danger:last-of-type {
-    margin-bottom: 18px;
-}
-
-.login-card .alert-glass-danger {
-    color: #ffe4e6;
-    background: #57232a;
-    border-color: #b54755;
-}
-
-body.light-mode .login-card .alert-glass-danger {
-    color: #842029;
-    background: #fff0f1;
-    border-color: #e6a2a8;
-}
-
-.login-card a {
-    color: #9ec5fe;
-    text-decoration: none;
-}
-
-.login-card a:hover,
-.login-card a:focus-visible {
-    color: #cfe2ff;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
-
-body.light-mode .login-card a {
-    color: #084298;
-}
-
-body.light-mode .login-card a:hover,
-body.light-mode .login-card a:focus-visible {
-    color: #052c65;
-}
-
-.organization-register-form .login-submit {
-    color: #fff;
-    background: linear-gradient(135deg, #b45309 0%, #92400e 100%);
-    box-shadow: 0 8px 25px rgba(180, 83, 9, 0.28);
-    margin-bottom: 18px;
-}
-
 /* Subtitles and metadata need stronger contrast on light surfaces. */
 body.light-mode .page-header .page-subtitle,
 body.light-mode .page-header .page-title span,

@@ -95,9 +95,17 @@ def site_settings(request):
                 user=request.user, is_active=True, role='manager', organization__is_active=True
             ).exists()
             has_finance_management = has_organization_management
-    if request.user.is_authenticated and request.user.is_super_manager:
+    if request.user.is_authenticated:
+        from django.db.models import Q
         from apps.clubs.models import Organization
-        organizations = Organization.objects.all().order_by('name')
+        if request.user.is_super_manager:
+            organizations = Organization.objects.all().order_by('name')
+        elif has_club_management:
+            organizations = Organization.objects.filter(
+                Q(memberships__user=request.user, memberships__is_active=True, memberships__role='manager')
+                | Q(clubs__memberships__user=request.user, clubs__memberships__is_active=True,
+                    clubs__memberships__role='manager')
+            ).distinct().order_by('name')
         if active_organization_id:
             selected_organization = organizations.filter(pk=active_organization_id).first()
 

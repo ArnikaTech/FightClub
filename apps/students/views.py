@@ -14,8 +14,8 @@ from apps.finance.models import FeeDue, Payment
 
 
 def managed_clubs_for(user):
-    # Use one filtered queryset; OR-combining querysets with mismatched
-    # distinct flags raises "Cannot combine a unique query with a non-unique query".
+    # Avoid combining querysets with different distinct flags via ``|``;
+    # Django rejects that with "Cannot combine a unique query with a non-unique query".
     return Club.objects.filter(
         models.Q(pk__in=_managed_clubs_for(user).values('pk'))
         | models.Q(pk__in=teaching_clubs_for(user).values('pk'))
@@ -23,12 +23,16 @@ def managed_clubs_for(user):
 
 
 def visible_students_for(user):
+    if hasattr(user, 'student_profile'):
+        # Keep both sides of the UNION distinct; Django cannot combine a
+        # distinct queryset with a non-distinct one.
+        own_student = Student.objects.filter(pk=user.student_profile.pk).distinct()
+    else:
+        own_student = Student.objects.none()
     if user.is_super_manager:
         return Student.objects.all()
     if can_manage_clubs(user) or user.is_instructor:
         clubs = managed_clubs_for(user)
-        # Keep own-student visibility in the same query; OR-combining this
-        # distinct queryset with a non-distinct queryset raises a TypeError.
         return Student.objects.filter(
             models.Q(club__in=clubs)
             | models.Q(
@@ -36,9 +40,8 @@ def visible_students_for(user):
                 club_memberships__is_active=True,
                 club__organization_id=models.F('club_memberships__club__organization_id'),
             )
-            | models.Q(user_id=user.pk)
-        ).distinct()
-    return Student.objects.filter(user_id=user.pk)
+        ).distinct() | own_student
+    return own_student
 
 
 def managed_students_for(user):

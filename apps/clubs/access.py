@@ -12,7 +12,7 @@ def managed_clubs_for(user):
         # Platform owner retains global support access; organization filters are UI conveniences only.
         return Club.objects.all()
 
-    return Club.objects.filter(
+    clubs = Club.objects.filter(
         Q(
             organization__memberships__user=user,
             organization__memberships__is_active=True,
@@ -26,6 +26,10 @@ def managed_clubs_for(user):
             organization__is_active=True,
         )
     ).distinct()
+    organization_id = getattr(user, 'active_organization_id', None)
+    if organization_id:
+        clubs = clubs.filter(organization_id=organization_id)
+    return clubs
 
 
 def teaching_clubs_for(user):
@@ -35,12 +39,16 @@ def teaching_clubs_for(user):
     if user.is_super_manager:
         # Platform owner retains global support access; organization filters are UI conveniences only.
         return Club.objects.all()
-    return Club.objects.filter(
+    clubs = Club.objects.filter(
         memberships__user=user,
         memberships__is_active=True,
         memberships__role__in=('instructor', 'assistant'),
         organization__is_active=True,
     ).distinct()
+    organization_id = getattr(user, 'active_organization_id', None)
+    if organization_id:
+        clubs = clubs.filter(organization_id=organization_id)
+    return clubs
 
 
 def can_manage_organization(user, organization):

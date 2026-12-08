@@ -33,7 +33,6 @@
                         <span>{{ p.amount|intcomma }} تومان</span>
                         <span>{{ p.payment_date|jformat:"%Y/%m/%d" }}</span>
                         <span>{{ p.month }}</span>
-                        <span>{{ p.club.name|default:p.student.club.name }}</span>
                     </div>
                 </div>
                 <span class="badge bg-success" style="margin-right:8px;">{{ p.get_method_display }}</span>

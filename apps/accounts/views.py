@@ -1,42 +1,37 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.generic import TemplateView, ListView, DetailView, View
 from django.contrib.auth import login, logout, authenticate, update_session_auth_hash
-from axes.handlers.proxy import AxesProxyHandler
-from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib import messages
-from django.contrib.messages import get_messages
 from django.urls import reverse
 from django.db import models
 
 import jdatetime
 from apps.students.models import Student, Attendance, ClassGroup, Shift
-from apps.clubs.models import Club
-from apps.clubs.access import managed_clubs_for as _managed_clubs_for, teaching_clubs_for, can_manage_clubs
+from apps.clubs.models import Club, OrganizationMembership
 from .models import User, Message
 
 
 def managed_clubs_for(user):
-    # Use one filtered queryset; OR-combining querysets with mismatched
-    # distinct flags raises "Cannot combine a unique query with a non-unique query".
-    return Club.objects.filter(
-        models.Q(pk__in=_managed_clubs_for(user).values('pk'))
-        | models.Q(pk__in=teaching_clubs_for(user).values('pk'))
-    ).distinct()
+    if user.is_super_manager:
+        return Club.objects.all()
+    if user.is_club_manager:
+        return Club.objects.filter(
+            organization__memberships__user=user,
+            organization__memberships__is_active=True,
+            organization__memberships__role='manager',
+            organization__is_active=True,
+        ).distinct()
+    if user.is_instructor:
+        return Club.objects.filter(memberships__user=user, memberships__is_active=True).distinct()
+    return Club.objects.none()
 
 
 def visible_students_for(user):
     if user.is_super_manager:
         return Student.objects.all()
-    if can_manage_clubs(user) or user.is_instructor:
-        clubs = managed_clubs_for(user)
-        return Student.objects.filter(
-            models.Q(club__in=clubs)
-            | models.Q(
-                club_memberships__club__in=clubs,
-                club_memberships__is_active=True,
-                club__organization_id=models.F('club_memberships__club__organization_id'),
-            )
-        ).distinct()
+    if user.is_club_manager or user.is_instructor:
+        return Student.objects.filter(club__in=managed_clubs_for(user)).distinct()
     try:
         return Student.objects.filter(pk=user.student_profile.pk)
     except Student.DoesNotExist:
@@ -46,7 +41,7 @@ def visible_students_for(user):
 def allowed_receivers_for(user):
     if user.is_super_manager:
         return User.objects.filter(is_active=True)
-    if can_manage_clubs(user) or user.is_instructor:
+    if user.is_club_manager or user.is_instructor:
         clubs = managed_clubs_for(user)
         return User.objects.filter(
             models.Q(student_profile__club__in=clubs) |
@@ -70,13 +65,6 @@ class LandingView(TemplateView):
         return super().dispatch(request, *args, **kwargs)
 
 
-def login_lockout_response(request, original_response=None, credentials=None):
-    """Render a friendly, non-enumerating response when Axes blocks a login."""
-    response = render(request, 'accounts/login_locked.html', status=429)
-    response['Retry-After'] = '900'
-    return response
-
-
 class LoginView(View):
     def get(self, request):
         if request.user.is_authenticated:
@@ -84,28 +72,17 @@ class LoginView(View):
         return render(request, 'accounts/login.html')
     
     def post(self, request):
-        identifier = request.POST.get('username', '').strip()
+        national_code = request.POST.get('username')
         password = request.POST.get('password')
-        # Normalize national-code logins to the account's phone before calling
-        # authenticate, so Axes sees one stable username per account and a
-        # successful national-code login is not counted as a failed attempt.
+        
         try:
-            account = User.objects.only('phone').get(national_code=identifier)
-            auth_identifier = account.phone
+            user = User.objects.get(national_code=national_code)
+            user = authenticate(request, username=user.phone, password=password)
+            if user:
+                login(request, user)
+                return redirect('accounts:dashboard')
         except User.DoesNotExist:
-            auth_identifier = identifier
-
-        credentials = {'username': auth_identifier}
-        # Check the lockout state at the view boundary as well as in the
-        # authentication backend. This ensures the custom login flow never
-        # falls through to another backend after an account/IP is locked.
-        if AxesProxyHandler.is_locked(request, credentials):
-            return login_lockout_response(request, credentials=credentials)
-
-        user = authenticate(request, username=auth_identifier, password=password)
-        if user:
-            login(request, user)
-            return redirect('accounts:dashboard')
+            pass
         
         messages.error(request, 'کد ملی یا گذرواژه اشتباه است!')
         return render(request, 'accounts/login.html')
@@ -119,35 +96,27 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         user = self.request.user
         today = jdatetime.date.today()
         
+        club_id = self.request.GET.get('club_id')
+        
         if user.is_super_manager:
-            from apps.clubs.models import Organization
-            from apps.finance.models import Expense, Payment
-
-            context['organizations'] = Organization.objects.all().order_by('name')
-            selected_organization_id = getattr(self.request, 'active_organization_id', None)
-            selected_organization = Organization.objects.filter(pk=selected_organization_id).first() if selected_organization_id else None
             clubs = Club.objects.filter(is_active=True)
-            overview_clubs = clubs.filter(organization=selected_organization) if selected_organization else clubs
-            selected_club = None
+            if club_id:
+                selected_club = clubs.filter(pk=club_id).first()
+                overview_clubs = clubs.filter(pk=selected_club.pk) if selected_club else clubs.none()
+            else:
+                selected_club = None
+                overview_clubs = clubs
             all_students = Student.objects.filter(
                 models.Q(club__in=overview_clubs) |
-                models.Q(
-                    club_memberships__club__in=overview_clubs,
-                    club_memberships__is_active=True,
-                    club__organization_id=models.F('club_memberships__club__organization_id'),
-                )
+                models.Q(club_memberships__club__in=overview_clubs, club_memberships__is_active=True)
             ).distinct()
             students = all_students.filter(is_active=True)
-        elif can_manage_clubs(user):
+        elif user.is_club_manager:
             clubs = managed_clubs_for(user).filter(is_active=True)
             overview_clubs = clubs
             all_students = Student.objects.filter(
                 models.Q(club__in=overview_clubs) |
-                models.Q(
-                    club_memberships__club__in=overview_clubs,
-                    club_memberships__is_active=True,
-                    club__organization_id=models.F('club_memberships__club__organization_id'),
-                )
+                models.Q(club_memberships__club__in=overview_clubs, club_memberships__is_active=True)
             ).distinct()
             students = all_students.filter(is_active=True)
             selected_club = None
@@ -158,24 +127,8 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             students = Student.objects.none()
             selected_club = None
 
-        # Apply an optional branch filter only inside the user's already-authorized scope.
-        selected_branch_id = self.request.GET.get('club_id')
-        if selected_branch_id:
-            selected_club = overview_clubs.filter(pk=selected_branch_id).first()
-            if selected_club:
-                overview_clubs = overview_clubs.filter(pk=selected_club.pk)
-                all_students = Student.objects.filter(
-                    models.Q(club__in=overview_clubs)
-                    | models.Q(
-                        club_memberships__club__in=overview_clubs,
-                        club_memberships__is_active=True,
-                        club__organization_id=models.F('club_memberships__club__organization_id'),
-                    )
-                ).distinct()
-                students = all_students.filter(is_active=True)
-
         # پروفایل هنرجو
-        if not user.is_super_manager and not can_manage_clubs(user) and not user.is_instructor:
+        if not user.is_super_manager and not user.is_club_manager and not user.is_instructor:
             try:
                 student = user.student_profile
                 context['student'] = student
@@ -205,7 +158,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         context['selected_club'] = selected_club
         context['total_students'] = students.count() or 0
 
-        if user.is_super_manager or can_manage_clubs(user):
+        if user.is_super_manager or user.is_club_manager:
             context['overview_stats'] = {
                 'branches': overview_clubs.count(),
                 'students_total': all_students.count(),
@@ -221,14 +174,6 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                     is_active=True,
                 ).count(),
             }
-            if user.is_super_manager:
-                from django.db.models import Sum
-                branch_ids = overview_clubs.values_list('pk', flat=True)
-                context['overview_stats']['income'] = Payment.objects.filter(
-                    models.Q(club_id__in=branch_ids)
-                    | models.Q(club__isnull=True, student__club_id__in=branch_ids)
-                ).aggregate(total=Sum('amount'))['total'] or 0
-                context['overview_stats']['expenses'] = Expense.objects.filter(club_id__in=branch_ids).aggregate(total=Sum('amount'))['total'] or 0
         context['present_today'] = Attendance.objects.filter(student__in=students, date=today, status='present').count() or 0
         context['absent_today'] = Attendance.objects.filter(student__in=students, date=today, status='absent').count() or 0
         context['birthdays_today'] = students.filter(birth_date__month=today.month, birth_date__day=today.day).count() or 0
@@ -252,13 +197,10 @@ class DashboardView(LoginRequiredMixin, TemplateView):
 
 class LogoutView(View):
     def get(self, request):
-        # Do not carry an unrendered success notice from a previous session to login.
-        list(get_messages(request))
         logout(request)
         return redirect('accounts:landing')
     
     def post(self, request):
-        list(get_messages(request))
         logout(request)
         return redirect('accounts:landing')
 
@@ -279,10 +221,14 @@ class ProfileView(LoginRequiredMixin, TemplateView):
         # باشگاه‌های تحت مدیریت
         if user.is_super_manager:
             # مدیر کل همه باشگاه‌های فعال رو می‌بینه
-            context['managed_clubs'] = managed_clubs_for(user).filter(is_active=True)
+            context['managed_clubs'] = Club.objects.filter(is_active=True)
         else:
-            # مدیر مجموعه، مدیر شعبه و مربی فقط شعبه‌های مجاز خود را می‌بینند.
-            context['managed_clubs'] = managed_clubs_for(user).filter(is_active=True)
+            # بقیه فقط باشگاه‌هایی که عضویت دارن
+            context['managed_clubs'] = Club.objects.filter(
+                memberships__user=user,
+                memberships__is_active=True,
+                is_active=True
+            ).distinct()
         
         return context
 
@@ -318,6 +264,10 @@ class ProfileEditView(LoginRequiredMixin, View):
         avatar = request.FILES.get('avatar')
         if avatar:
             user.avatar = avatar
+        
+        if user.is_super_manager:
+            user.is_club_manager = request.POST.get('is_club_manager') == 'on'
+            user.is_instructor = request.POST.get('is_instructor') == 'on'
         
         user.save()
         messages.success(request, 'پروفایل بروزرسانی شد')
@@ -456,26 +406,16 @@ class ReplyView(LoginRequiredMixin, View):
         return redirect(f'{reverse("accounts:message_thread", kwargs={"pk": pk})}?sent=1')
 
 
-class BulkMessageView(LoginRequiredMixin, UserPassesTestMixin, View):
-    def test_func(self):
-        return not self.request.user.is_super_manager and (
-            can_manage_clubs(self.request.user) or self.request.user.is_instructor
-        )
-
+class BulkMessageView(LoginRequiredMixin, View):
     def get(self, request):
         user = request.user
         
         # دریافت مخاطبان بر اساس دسترسی
         if user.is_super_manager:
-            clubs = managed_clubs_for(user).filter(is_active=True)
-            students = Student.objects.filter(club__in=clubs, is_active=True).select_related('user', 'club')
-            coaches = User.objects.filter(club_memberships__club__in=clubs, is_instructor=True, is_active=True).distinct()
-            managers = User.objects.filter(
-                models.Q(club_memberships__club__in=clubs, club_memberships__role='manager')
-                | models.Q(organization_memberships__organization__branches__in=clubs, organization_memberships__role='manager'),
-                is_active=True,
-            ).distinct()
-        elif can_manage_clubs(user):
+            students = Student.objects.filter(is_active=True).select_related('user', 'club')
+            coaches = User.objects.filter(is_instructor=True, is_active=True)
+            managers = User.objects.filter(is_club_manager=True, is_active=True)
+        elif user.is_club_manager:
             clubs = managed_clubs_for(user).filter(is_active=True)
             students = Student.objects.filter(club__in=clubs, is_active=True).select_related('user', 'club')
             coaches = User.objects.filter(club_memberships__club__in=clubs, is_instructor=True, is_active=True).distinct()

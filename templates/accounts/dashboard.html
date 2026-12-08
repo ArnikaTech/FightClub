@@ -78,9 +78,9 @@
             {% if user.is_super_manager %}
             <div class="welcome-text">{{ user.get_short_name }} عزیز، خوش آمدید</div>
             <div class="welcome-sub">مدیر کل مجموعه ورزشی</div>
-            {% elif has_club_management %}
-            <div class="welcome-text">{{ user.get_short_name }} عزیز، به مجموعهٔ <span>{{ organization_name|default:site_settings.gym_name }}</span> خوش آمدید</div>
-            <div class="welcome-sub">{{ primary_role_label }}</div>
+            {% elif user.is_club_manager %}
+            <div class="welcome-text">{{ user.get_short_name }} عزیز، به باشگاه <span>ستاره‌ها</span> خوش آمدید</div>
+            <div class="welcome-sub">هاپکیدو</div>
             {% elif user.is_instructor %}
             <div class="welcome-text">{{ user.get_short_name }} عزیز، خوش آمدید</div>
             <div class="welcome-sub">مربی باشگاه</div>
@@ -91,29 +91,26 @@
             <div class="belt-badge">
                 <span class="belt-dot" style="background: var(--accent);"></span>
                 {% if user.is_super_manager %}مدیر کل
-                {% elif has_club_management %}{{ primary_role_label }}
+                {% elif user.is_club_manager %}مدیر باشگاه
                 {% elif user.is_instructor %}مربی
                 {% else %}هنرجو{% endif %}
             </div>
         </div>
         
-        {% if user.is_super_manager or has_club_management %}
-
+        {% if user.is_super_manager or user.is_club_manager %}
+        {% if user.is_super_manager and clubs %}
+        <form method="get" style="margin-bottom:16px;">
+            <select name="club_id" class="select2-dashboard" onchange="this.form.submit()">
+                <option value="">🏢 همه باشگاه‌ها</option>
+                {% for club in clubs %}
+                <option value="{{ club.id }}" {% if selected_club and selected_club.id == club.id %}selected{% endif %}>{{ club.name }}</option>
+                {% endfor %}
+            </select>
+        </form>
+        {% endif %}
+        
         <section class="info-card dashboard-overview">
             <div class="info-title"><i class="bi bi-bar-chart-line"></i> نمای کلی مجموعه</div>
-            {% if user.is_super_manager and clubs %}
-            <form method="get" action="{% url 'accounts:dashboard' %}" class="dashboard-branch-filter" style="display:flex;align-items:end;gap:8px;margin:0 0 14px;max-width:460px;">
-                {% if active_organization %}<input type="hidden" name="organization_id" value="{{ active_organization.pk }}">{% endif %}
-                <div style="flex:1;min-width:0;">
-                    <label class="form-label-sm" for="dashboard-club-filter">شعبه</label>
-                    <select id="dashboard-club-filter" name="club_id" class="form-select" style="width:100%;">
-                        <option value="">همه شعبه‌ها</option>
-                        {% for branch in clubs %}<option value="{{ branch.pk }}" {% if selected_club.pk == branch.pk %}selected{% endif %}>{{ branch.name }} — {{ branch.organization.name }}</option>{% endfor %}
-                    </select>
-                </div>
-                <button type="submit" class="btn-add" style="white-space:nowrap;">اعمال</button>
-            </form>
-            {% endif %}
             <div class="overview-metrics">
                 <div class="overview-metric">
                     <span class="stat-icon blue"><i class="bi bi-building"></i></span>
@@ -139,16 +136,6 @@
                     <span class="stat-icon green"><i class="bi bi-calendar-week"></i></span>
                     <div class="overview-metric-copy"><div class="overview-metric-value">{{ overview_stats.shifts }}</div><div class="overview-metric-label">شیفت فعال</div></div>
                 </div>
-                {% if user.is_super_manager %}
-                <div class="overview-metric">
-                    <span class="stat-icon green"><i class="bi bi-cash-stack"></i></span>
-                    <div class="overview-metric-copy"><div class="overview-metric-value">{{ overview_stats.income }}</div><div class="overview-metric-label">دریافتی (تومان)</div></div>
-                </div>
-                <div class="overview-metric">
-                    <span class="stat-icon red"><i class="bi bi-wallet2"></i></span>
-                    <div class="overview-metric-copy"><div class="overview-metric-value">{{ overview_stats.expenses }}</div><div class="overview-metric-label">هزینه (تومان)</div></div>
-                </div>
-                {% endif %}
             </div>
         </section>
 

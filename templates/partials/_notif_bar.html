@@ -19,7 +19,7 @@
             </a>
         </div>
         <div class="notif-controls-group">
-            {% if user.is_super_manager %}
+            {% if platform_organizations %}
             <form method="get" action="" class="organization-filter-form">
                 {% for key, value in request.GET.items %}{% if key != 'organization_id' %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
                 <details class="organization-filter">

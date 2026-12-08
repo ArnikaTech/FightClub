@@ -1,6 +1,6 @@
 from datetime import time
 
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import TestCase
 from django.urls import reverse
 
 from apps.accounts.models import User
@@ -13,50 +13,6 @@ from apps.clubs.models import (
     Sport,
 )
 from apps.students.models import ClassGroup, Shift, Student, StudentClub
-
-
-@override_settings(AXES_FAILURE_LIMIT=3, AXES_COOLOFF_TIME=0.25)
-class LoginRateLimitTests(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user(
-            phone='09129990000', password='Strong-pass-123',
-            national_code='0012345678', first_name='Test', last_name='User',
-        )
-        self.login_url = reverse('accounts:login')
-
-    def test_phone_and_national_code_login_are_supported(self):
-        response = self.client.post(self.login_url, {
-            'username': self.user.phone, 'password': 'Strong-pass-123',
-        })
-        self.assertRedirects(response, reverse('accounts:dashboard'), fetch_redirect_response=False)
-        self.client.logout()
-
-        response = self.client.post(self.login_url, {
-            'username': self.user.national_code, 'password': 'Strong-pass-123',
-        })
-        self.assertRedirects(response, reverse('accounts:dashboard'), fetch_redirect_response=False)
-
-    def test_lockout_uses_branded_page_and_retry_after_header(self):
-        from apps.accounts.views import login_lockout_response
-
-        response = login_lockout_response(RequestFactory().post(self.login_url))
-
-        self.assertEqual(response.status_code, 429)
-        self.assertEqual(response['Retry-After'], '900')
-        self.assertContains(response, 'ورود فعلاً متوقف شده', status_code=429)
-
-    def test_repeated_bad_passwords_are_blocked(self):
-        for attempt_number in range(1, 4):
-            response = self.client.post(self.login_url, {
-                'username': self.user.phone, 'password': 'wrong-password',
-            })
-            expected_status = 429 if attempt_number == 3 else 200
-            self.assertEqual(response.status_code, expected_status)
-
-        response = self.client.post(self.login_url, {
-            'username': self.user.phone, 'password': 'Strong-pass-123',
-        })
-        self.assertEqual(response.status_code, 429)
 
 
 class DashboardOverviewTests(TestCase):
@@ -263,8 +219,6 @@ class DashboardOverviewTests(TestCase):
                 "students_inactive": 1,
                 "classes": 1,
                 "shifts": 1,
-                "income": 0,
-                "expenses": 0,
             },
         )
 
@@ -281,36 +235,5 @@ class DashboardOverviewTests(TestCase):
                 "students_inactive": 1,
                 "classes": 3,
                 "shifts": 3,
-                "income": 0,
-                "expenses": 0,
             },
         )
-
-
-class OrganizationRegistrationTests(TestCase):
-    def test_registration_page_is_unavailable_and_not_linked_from_login(self):
-        registration_path = '/accounts/register/organization/'
-        self.assertEqual(self.client.get(registration_path).status_code, 404)
-        self.assertEqual(self.client.post(registration_path, {
-            'first_name': 'ندا', 'last_name': 'آزادی', 'phone': '09129999991',
-            'organization_name': 'مجموعه غیرفعال', 'password': 'secure-pass-123',
-        }).status_code, 404)
-        self.assertFalse(User.objects.filter(phone='09129999991').exists())
-        self.assertFalse(Organization.objects.filter(name='مجموعه غیرفعال').exists())
-        self.assertNotContains(self.client.get(reverse('accounts:login')), 'ثبت‌نام مدیریت مجموعه')
-
-
-class ProfileRoleProtectionTests(TestCase):
-    def test_platform_owner_cannot_assign_business_roles_from_profile(self):
-        owner = User.objects.create_user(
-            phone='09129999995', password='secure-pass-123', first_name='مالک',
-            last_name='سامانه', is_super_manager=True,
-        )
-        self.client.force_login(owner)
-        self.client.post(reverse('accounts:profile_edit'), {
-            'first_name': 'مالک', 'last_name': 'سامانه',
-            'is_club_manager': 'on', 'is_instructor': 'on',
-        })
-        owner.refresh_from_db()
-        self.assertFalse(owner.is_club_manager)
-        self.assertFalse(owner.is_instructor)

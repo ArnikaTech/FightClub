@@ -10,7 +10,6 @@ urlpatterns = [
     path('expenses/', views.ExpenseListView.as_view(), name='expense_list'),
     path('expenses/add/', views.ExpenseCreateView.as_view(), name='expense_add'),
     path('report/', views.ReportView.as_view(), name='report'),
-    path('report/export.csv', views.ReportExportView.as_view(), name='report_export'),
 
     path('<int:pk>/edit/', views.PaymentEditView.as_view(), name='payment_edit'),
     path('<int:pk>/delete/', views.PaymentDeleteView.as_view(), name='payment_delete'),

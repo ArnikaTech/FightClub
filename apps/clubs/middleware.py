@@ -15,9 +15,19 @@ class ActiveOrganizationMiddleware(MiddlewareMixin):
 
     def process_request(self, request):
         user = request.user
-        if not user.is_authenticated or not user.is_super_manager:
+        if not user.is_authenticated:
             request.active_organization_id = None
             return None
+
+        from django.db.models import Q
+        if user.is_super_manager:
+            allowed_organizations = Organization.objects.all()
+        else:
+            allowed_organizations = Organization.objects.filter(
+                Q(memberships__user=user, memberships__is_active=True, memberships__role='manager')
+                | Q(clubs__memberships__user=user, clubs__memberships__is_active=True,
+                    clubs__memberships__role='manager')
+            ).distinct()
 
         if self.QUERY_KEY in request.GET:
             raw_id = request.GET.get(self.QUERY_KEY, '').strip()
@@ -28,7 +38,7 @@ class ActiveOrganizationMiddleware(MiddlewareMixin):
                     org_id = int(raw_id)
                 except (TypeError, ValueError):
                     org_id = None
-                if org_id and Organization.objects.filter(pk=org_id).exists():
+                if org_id and allowed_organizations.filter(pk=org_id).exists():
                     request.session[self.SESSION_KEY] = org_id
                 else:
                     request.session.pop(self.SESSION_KEY, None)
@@ -41,7 +51,7 @@ class ActiveOrganizationMiddleware(MiddlewareMixin):
             return redirect(target)
 
         org_id = request.session.get(self.SESSION_KEY)
-        if org_id and not Organization.objects.filter(pk=org_id).exists():
+        if org_id and not allowed_organizations.filter(pk=org_id).exists():
             request.session.pop(self.SESSION_KEY, None)
             org_id = None
         request.active_organization_id = org_id
