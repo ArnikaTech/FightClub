@@ -28,6 +28,17 @@ class OrganizationMembershipTests(TestCase):
             slug="organization-b",
         )
 
+    def test_organization_manager_sees_own_organization_and_is_listed_as_manager(self):
+        OrganizationMembership.objects.create(
+            user=self.user, organization=self.organization_a, role="manager",
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("clubs:organization_list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(response.context["organizations"]), [self.organization_a])
+        self.assertContains(response, "مدیر آزمایش")
+
     def test_empty_organization_can_be_deleted_from_organization_list(self):
         self.user.is_super_manager = True
         self.user.save(update_fields=["is_super_manager"])

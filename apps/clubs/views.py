@@ -195,12 +195,23 @@ class OrganizationListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
     context_object_name = 'organizations'
 
     def test_func(self):
-        return self.request.user.is_super_manager
+        user = self.request.user
+        return user.is_super_manager or OrganizationMembership.objects.filter(
+            user=user, role='manager', is_active=True, organization__is_active=True,
+        ).exists()
 
     def get_queryset(self):
         queryset = Organization.objects.annotate(
             branch_count=Count('branches')
-        ).prefetch_related('branches__city', 'branches__province').order_by('name')
+        ).prefetch_related(
+            'branches__city', 'branches__province', 'memberships__user',
+        ).order_by('name')
+        if not self.request.user.is_super_manager:
+            queryset = queryset.filter(
+                memberships__user=self.request.user,
+                memberships__role='manager', memberships__is_active=True,
+                is_active=True,
+            ).distinct()
         status = self.request.GET.get('status', 'all')
         if status == 'active':
             queryset = queryset.filter(is_active=True)
