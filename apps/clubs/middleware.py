@@ -25,8 +25,8 @@ class ActiveOrganizationMiddleware(MiddlewareMixin):
         else:
             allowed_organizations = Organization.objects.filter(
                 Q(memberships__user=user, memberships__is_active=True, memberships__role='manager')
-                | Q(clubs__memberships__user=user, clubs__memberships__is_active=True,
-                    clubs__memberships__role='manager')
+                | Q(branches__memberships__user=user, branches__memberships__is_active=True,
+                    branches__memberships__role='manager')
             ).distinct()
 
         if self.QUERY_KEY in request.GET:

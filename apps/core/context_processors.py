@@ -103,8 +103,8 @@ def site_settings(request):
         elif has_club_management:
             organizations = Organization.objects.filter(
                 Q(memberships__user=request.user, memberships__is_active=True, memberships__role='manager')
-                | Q(clubs__memberships__user=request.user, clubs__memberships__is_active=True,
-                    clubs__memberships__role='manager')
+                | Q(branches__memberships__user=request.user, branches__memberships__is_active=True,
+                    branches__memberships__role='manager')
             ).distinct().order_by('name')
         if active_organization_id:
             selected_organization = organizations.filter(pk=active_organization_id).first()
