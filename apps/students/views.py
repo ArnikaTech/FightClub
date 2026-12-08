@@ -23,14 +23,12 @@ def managed_clubs_for(user):
 
 
 def visible_students_for(user):
-    if hasattr(user, 'student_profile'):
-        own_student = Student.objects.filter(pk=user.student_profile.pk)
-    else:
-        own_student = Student.objects.none()
     if user.is_super_manager:
         return Student.objects.all()
     if can_manage_clubs(user) or user.is_instructor:
         clubs = managed_clubs_for(user)
+        # Keep own-student visibility in the same query; OR-combining this
+        # distinct queryset with a non-distinct queryset raises a TypeError.
         return Student.objects.filter(
             models.Q(club__in=clubs)
             | models.Q(
@@ -38,8 +36,9 @@ def visible_students_for(user):
                 club_memberships__is_active=True,
                 club__organization_id=models.F('club_memberships__club__organization_id'),
             )
-        ).distinct() | own_student
-    return own_student
+            | models.Q(user_id=user.pk)
+        ).distinct()
+    return Student.objects.filter(user_id=user.pk)
 
 
 def managed_students_for(user):
