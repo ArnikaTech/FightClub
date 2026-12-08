@@ -1,7 +1,9 @@
 import csv
+from urllib.parse import urlencode
 
 from django.http import HttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.views.generic import ListView, TemplateView, View
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib import messages
@@ -644,6 +646,12 @@ class FeeAddView(LoginRequiredMixin, UserPassesTestMixin, View):
                 )
 
         messages.success(request, f'شهریه {month} ثبت شد')
+        if request.POST.get('return_to') == 'debtor_list':
+            params = {'month': request.POST.get('return_month') or month}
+            search_query = request.POST.get('return_q', '').strip()
+            if search_query:
+                params['q'] = search_query
+            return redirect(f"{reverse('finance:debtor_list')}?{urlencode(params)}")
         return redirect('students:student_detail', pk=student.pk)
 
 

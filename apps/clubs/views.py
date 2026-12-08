@@ -82,6 +82,11 @@ def access_management_redirect(organization):
     return redirect(f'{reverse("clubs:access_management")}?scope_org={organization.pk}')
 
 
+def clean_person_name(value):
+    value = (value or '').strip()
+    return '' if value.lower() in {'null', 'none'} else value
+
+
 # ========== استان‌ها ==========
 
 class ProvinceListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
@@ -337,8 +342,8 @@ class OrganizationManagerAssignView(LoginRequiredMixin, UserPassesTestMixin, Vie
         organization = get_object_or_404(Organization, pk=pk)
         user_id = request.POST.get('user_id')
         phone = request.POST.get('phone', '').strip()
-        first_name = request.POST.get('first_name', '').strip()
-        last_name = request.POST.get('last_name', '').strip()
+        first_name = clean_person_name(request.POST.get('first_name'))
+        last_name = clean_person_name(request.POST.get('last_name'))
         password = request.POST.get('password', '')
 
         if user_id:
@@ -445,8 +450,8 @@ class BranchManagerAssignView(LoginRequiredMixin, UserPassesTestMixin, View):
             user = User.objects.filter(phone=phone).first()
             created_user = user is None
             if created_user:
-                first_name = request.POST.get('first_name', '').strip()
-                last_name = request.POST.get('last_name', '').strip()
+                first_name = clean_person_name(request.POST.get('first_name'))
+                last_name = clean_person_name(request.POST.get('last_name'))
                 password = request.POST.get('password', '')
                 if not first_name or not last_name or not password:
                     messages.error(request, 'برای ثبت‌نام مدیر شعبه، نام، نام خانوادگی و گذرواژه الزامی است.')

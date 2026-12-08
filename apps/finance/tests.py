@@ -1,3 +1,5 @@
+from urllib.parse import parse_qs, urlparse
+
 from django.test import TestCase
 from django.urls import reverse
 
@@ -130,6 +132,28 @@ class FinanceTenantAccessTests(TestCase):
         self.assertEqual(
             Payment.objects.filter(student=self.student, amount=65000).count(), 1
         )
+
+    def test_quick_fee_payment_returns_to_debtor_search_and_month(self):
+        today = jdatetime.date.today()
+        month = f'{today.year}/{today.month:02d}'
+        self.client.force_login(self.manager_a)
+
+        response = self.client.post(
+            reverse('finance:fee_add', args=[self.student.pk]),
+            {
+                'month': month,
+                'amount': '70000',
+                'return_to': 'debtor_list',
+                'return_month': month,
+                'return_q': 'هنرجوی الف',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url.split('?', 1)[0], reverse('finance:debtor_list'))
+        query = parse_qs(urlparse(response.url).query)
+        self.assertEqual(query['month'], [month])
+        self.assertEqual(query['q'], ['هنرجوی الف'])
 
     def test_branch_manager_cannot_edit_or_delete_fee_records(self):
         branch_manager = self.create_branch_manager()

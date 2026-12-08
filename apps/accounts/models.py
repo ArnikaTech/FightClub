@@ -46,13 +46,19 @@ class User(AbstractBaseUser, PermissionsMixin):
         verbose_name_plural = 'کاربرها'
     
     def __str__(self):
-        return f'{self.first_name} {self.last_name}'
+        return self.get_full_name() or self.phone
     
     def get_short_name(self):
-        return self.first_name
+        value = (self.first_name or '').strip()
+        return '' if value.lower() in {'null', 'none'} else value
     
     def get_full_name(self):
-        return f'{self.first_name} {self.last_name}'
+        parts = []
+        for value in (self.first_name, self.last_name):
+            value = (value or '').strip()
+            if value and value.lower() not in {'null', 'none'}:
+                parts.append(value)
+        return ' '.join(parts)
 
 
 class Message(models.Model):
