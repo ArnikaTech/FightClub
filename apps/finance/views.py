@@ -757,14 +757,69 @@ class DebtorListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         context['search_query'] = self.search_query
         context['months'] = self.get_last_12_months()
         
-        # نمایش تعداد واقعی کل بدهکاران (نه فقط همین صفحه)
         context['total_debtors'] = self.object_list.count() if self.object_list else 0
-        # برای مودال جزئیات بدهی، ماه انتخاب‌شده به‌عنوان ماه پرداخت‌نشده نمایش داده می‌شود.
-        for student in context['debtors']:
-            student.unpaid_months = [self.selected_month]
-            student.unpaid_month_count = 1
-        # توجه: در ListView، self.object_list همان کوئری فیلتر شده است، اما اگر paginate_by فعال باشد،
-        # تعداد واقعی کل آیتم‌ها در context['paginator'].count موجود است.
+        page_students = list(context['debtors'])
+        student_ids = [student.pk for student in page_students]
+        clubs = managed_clubs_for(self.request.user)
+        enrollments = Enrollment.objects.filter(
+            student_id__in=student_ids,
+            is_active=True,
+            student__is_active=True,
+            shift__class_group__club__in=clubs,
+        ).values_list('student_id', 'enrolled_at', 'monthly_fee')
+
+        first_month_index = {}
+        monthly_fee_totals = {}
+        for student_id, enrolled_at, monthly_fee in enrollments:
+            month_index = enrolled_at.year * 12 + enrolled_at.month - 1
+            first_month_index[student_id] = min(first_month_index.get(student_id, month_index), month_index)
+            monthly_fee_totals[student_id] = monthly_fee_totals.get(student_id, 0) + monthly_fee
+
+        today = jdatetime.date.today()
+        current_month_index = today.year * 12 + today.month - 1
+        month_ranges = {}
+        all_months = set()
+        for student_id, start_index in first_month_index.items():
+            months = []
+            for index in range(start_index, current_month_index + 1):
+                year, month_zero_based = divmod(index, 12)
+                months.append(f'{year}/{month_zero_based + 1:02d}')
+            month_ranges[student_id] = months
+            all_months.update(months)
+
+        def normalize_month(value):
+            try:
+                year, month = map(int, str(value).replace('-', '/').split('/')[:2])
+                if 1 <= month <= 12:
+                    return f'{year}/{month:02d}'
+            except (TypeError, ValueError):
+                pass
+            return None
+
+        paid_pairs = set()
+        if student_ids:
+            paid_pairs.update(
+                (student_id, normalized_month)
+                for student_id, month in FeeDue.objects.filter(
+                    student_id__in=student_ids, is_paid=True,
+                ).values_list('student_id', 'month')
+                if (normalized_month := normalize_month(month))
+            )
+            paid_pairs.update(
+                (student_id, normalized_month)
+                for student_id, month in Payment.objects.filter(
+                    student_id__in=student_ids,
+                ).values_list('student_id', 'month')
+                if (normalized_month := normalize_month(month))
+            )
+
+        for student in page_students:
+            student.unpaid_months = [
+                month for month in month_ranges.get(student.pk, [])
+                if (student.pk, month) not in paid_pairs
+            ]
+            student.unpaid_month_count = len(student.unpaid_months)
+            student.expected_monthly_fee = monthly_fee_totals.get(student.pk, 0)
         
         return context
 

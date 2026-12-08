@@ -128,6 +128,40 @@ class FinanceTenantAccessTests(TestCase):
         )
         self.assertContains(by_phone, 'هنرجوی الف')
 
+    def test_debt_details_include_all_unpaid_months_since_active_enrollment(self):
+        today = jdatetime.date.today()
+        current_index = today.year * 12 + today.month - 1
+        start_year, start_month_zero = divmod(current_index - 2, 12)
+        paid_year, paid_month_zero = divmod(current_index - 1, 12)
+        sport = Sport.objects.create(name='رشته بدهی')
+        class_group = ClassGroup.objects.create(club=self.club_a, sport=sport, name='کلاس بدهی')
+        shift = Shift.objects.create(
+            class_group=class_group, name='شیفت بدهی', days='saturday',
+            start_time='09:00', end_time='10:00',
+        )
+        Enrollment.objects.create(
+            student=self.student, shift=shift,
+            enrolled_at=jdatetime.date(start_year, start_month_zero + 1, 1),
+            monthly_fee=500000,
+        )
+        paid_month = f'{paid_year}/{paid_month_zero + 1:02d}'
+        Payment.objects.create(
+            student=self.student, club=self.club_a, amount=500000,
+            payment_date=jdatetime.date(paid_year, paid_month_zero + 1, 10),
+            month=paid_month,
+        )
+        self.client.force_login(self.manager_a)
+
+        response = self.client.get(
+            reverse('finance:debtor_list'),
+            {'month': f'{today.year}/{today.month:02d}'},
+        )
+        debtor = next(item for item in response.context['debtors'] if item.pk == self.student.pk)
+        self.assertEqual(
+            debtor.unpaid_months,
+            [f'{start_year}/{start_month_zero + 1:02d}', f'{today.year}/{today.month:02d}'],
+        )
+
     def test_branch_manager_can_follow_up_fees_but_cannot_open_financial_ledgers(self):
         branch_manager = self.create_branch_manager()
         self.client.force_login(branch_manager)
