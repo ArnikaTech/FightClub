@@ -91,7 +91,7 @@
                 {% for branch in access_branches %}
                 {% if branch_manager_candidates or branch.active_managers %}<article class="access-branch-card">
                     <div class="access-branch-head"><div><div class="access-title">{{ branch.name }}</div><div class="access-meta">{{ branch.city.name }}، {{ branch.province.name }}</div></div><span class="access-meta">{% if branch.is_active %}فعال{% else %}غیرفعال{% endif %}</span></div>
-                    {% if branch.is_active and branch_manager_candidates %}
+                    {% if branch.is_active and branch.can_manage_staff and branch_manager_candidates %}
                     <form method="post" action="{% url 'clubs:branch_manager_add' selected_access_organization.pk branch.pk %}" class="access-add-form">
                         {% csrf_token %}<select name="user_id" class="input-glass" required aria-label="انتخاب مدیر برای {{ branch.name }}"><option value="">انتخاب مدیر از این مجموعه…</option>{% for candidate in branch_manager_candidates %}<option value="{{ candidate.pk }}">{{ candidate.get_full_name }} — {{ candidate.phone }}</option>{% endfor %}</select>
                         <button type="submit" class="btn-add" aria-label="افزودن مدیر به {{ branch.name }}" title="افزودن"><i class="bi bi-person-plus"></i><span class="button-label"> افزودن</span></button>
@@ -100,7 +100,7 @@
                     {% else %}<p class="access-subtitle">کاربر فعالی از این مجموعه برای انتساب وجود ندارد.</p>{% endif %}
                     <div class="access-manager-list">
                         {% for membership in branch.active_managers %}
-                        <div class="access-manager-row"><span>{{ membership.user.get_full_name }} — {{ membership.user.phone }}</span><button type="button" class="coach-action-btn delete" aria-label="لغو مدیر {{ branch.name }}" onclick="openAccessRevoke('{% url 'clubs:branch_manager_deactivate' selected_access_organization.pk branch.pk membership.pk %}','{{ membership.user.get_full_name|escapejs }}','شعبهٔ {{ branch.name|escapejs }}')"><i class="bi bi-person-dash"></i></button></div>
+                        <div class="access-manager-row"><span>{{ membership.user.get_full_name }} — {{ membership.user.phone }}</span>{% if branch.can_manage_staff %}<button type="button" class="coach-action-btn delete" aria-label="لغو مدیر {{ branch.name }}" onclick="openAccessRevoke('{% url 'clubs:branch_manager_deactivate' selected_access_organization.pk branch.pk membership.pk %}','{{ membership.user.get_full_name|escapejs }}','شعبهٔ {{ branch.name|escapejs }}')"><i class="bi bi-person-dash"></i></button>{% endif %}</div>
                         {% endfor %}
                         {% if not branch.active_managers %}<span class="access-subtitle">مدیر مشخص نشده</span>{% endif %}
                     </div>

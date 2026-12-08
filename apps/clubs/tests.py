@@ -336,6 +336,35 @@ class OrganizationMembershipTests(TestCase):
             )
         self.assertNotIn(branch_b.pk, set(finance_managed_clubs_for(self.user).values_list("pk", flat=True)))
 
+    def test_branch_manager_sees_organization_card_and_can_assign_manager_to_own_branch(self):
+        province = Province.objects.create(name="استان شعبه مدیر")
+        city = City.objects.create(name="شهر شعبه مدیر", province=province)
+        branch = Club.objects.create(
+            organization=self.organization_a, name="شعبه تحت مدیریت", province=province, city=city,
+        )
+        ClubMembership.objects.create(user=self.user, club=branch, role="manager")
+        candidate = User.objects.create_user(
+            phone="09120000099", password="test-pass", first_name="مدیر", last_name="جدید",
+        )
+        Student.objects.create(user=candidate, club=branch, student_code="branch-manager-candidate")
+        self.client.force_login(self.user)
+
+        org_list = self.client.get(reverse("clubs:organization_list"))
+        self.assertEqual(org_list.status_code, 200)
+        self.assertContains(org_list, self.organization_a.name)
+
+        access = self.client.get(reverse("clubs:access_management"), {"scope_org": self.organization_a.pk})
+        self.assertEqual(access.status_code, 200)
+        self.assertEqual([item.pk for item in access.context["access_branches"]], [branch.pk])
+        self.assertTrue(access.context["access_branches"][0].can_manage_staff)
+
+        response = self.client.post(
+            reverse("clubs:branch_manager_add", args=[self.organization_a.pk, branch.pk]),
+            {"user_id": candidate.pk},
+        )
+        self.assertRedirects(response, f"{reverse('clubs:access_management')}?scope_org={self.organization_a.pk}")
+        self.assertTrue(ClubMembership.objects.filter(user=candidate, club=branch, role="manager", is_active=True).exists())
+
     def test_branch_manager_can_access_assigned_branches_across_organizations(self):
         province = Province.objects.create(name="استان مشترک")
         city = City.objects.create(name="شهر مشترک", province=province)

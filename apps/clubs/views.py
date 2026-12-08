@@ -16,7 +16,7 @@ from django.urls import reverse
 
 from .models import Province, City, Club, Sport, Organization, OrganizationMembership
 from .models import ClubMembership
-from .access import managed_clubs_for, can_manage_clubs, can_manage_organization
+from .access import managed_clubs_for, can_manage_clubs, can_manage_organization, can_manage_branch
 from apps.accounts.models import User
 
 
@@ -195,10 +195,7 @@ class OrganizationListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
     context_object_name = 'organizations'
 
     def test_func(self):
-        user = self.request.user
-        return user.is_super_manager or OrganizationMembership.objects.filter(
-            user=user, role='manager', is_active=True, organization__is_active=True,
-        ).exists()
+        return can_manage_clubs(self.request.user)
 
     def get_queryset(self):
         queryset = Organization.objects.annotate(
@@ -208,8 +205,15 @@ class OrganizationListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         ).order_by('name')
         if not self.request.user.is_super_manager:
             queryset = queryset.filter(
-                memberships__user=self.request.user,
-                memberships__role='manager', memberships__is_active=True,
+                Q(
+                    memberships__user=self.request.user,
+                    memberships__role='manager', memberships__is_active=True,
+                )
+                | Q(
+                    branches__memberships__user=self.request.user,
+                    branches__memberships__role='manager',
+                    branches__memberships__is_active=True,
+                ),
                 is_active=True,
             ).distinct()
         status = self.request.GET.get('status', 'all')
@@ -266,10 +270,7 @@ class AccessManagementView(LoginRequiredMixin, UserPassesTestMixin, TemplateView
     template_name = 'clubs/access_management.html'
 
     def test_func(self):
-        user = self.request.user
-        return user.is_super_manager or OrganizationMembership.objects.filter(
-            user=user, role='manager', is_active=True, organization__is_active=True
-        ).exists()
+        return can_manage_clubs(self.request.user)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -279,7 +280,9 @@ class AccessManagementView(LoginRequiredMixin, UserPassesTestMixin, TemplateView
             selected_id = self.request.GET.get('scope_org') or getattr(self.request, 'active_organization_id', None)
         else:
             organizations = Organization.objects.filter(
-                memberships__user=user, memberships__role='manager', memberships__is_active=True,
+                Q(memberships__user=user, memberships__role='manager', memberships__is_active=True)
+                | Q(branches__memberships__user=user, branches__memberships__role='manager',
+                    branches__memberships__is_active=True),
                 is_active=True,
             ).order_by('name').distinct()
             selected_id = self.request.GET.get('scope_org')
@@ -303,8 +306,14 @@ class AccessManagementView(LoginRequiredMixin, UserPassesTestMixin, TemplateView
             context['branch_manager_candidates'] = branch_manager_candidates_for(
                 selected_organization, include_all_users=user.is_super_manager
             )
-            branches = list(selected_organization.branches.all().select_related('city', 'province'))
+            branch_queryset = selected_organization.branches.all().select_related('city', 'province')
+            if not user.is_super_manager and not can_manage_organization(user, selected_organization):
+                branch_queryset = branch_queryset.filter(
+                    memberships__user=user, memberships__role='manager', memberships__is_active=True,
+                )
+            branches = list(branch_queryset.distinct())
             for branch in branches:
+                branch.can_manage_staff = can_manage_branch(user, branch)
                 branch.active_managers = list(branch.memberships.filter(
                     role='manager', is_active=True
                 ).select_related('user').order_by('user__first_name', 'user__last_name'))
@@ -407,7 +416,8 @@ class OrganizationManagerDeactivateView(LoginRequiredMixin, UserPassesTestMixin,
 class BranchManagerAssignView(LoginRequiredMixin, UserPassesTestMixin, View):
     def test_func(self):
         organization = get_object_or_404(Organization, pk=self.kwargs['pk'])
-        return can_manage_organization(self.request.user, organization)
+        branch = get_object_or_404(Club, pk=self.kwargs['club_pk'], organization=organization)
+        return can_manage_branch(self.request.user, branch)
 
     def post(self, request, pk, club_pk):
         organization = get_object_or_404(Organization, pk=pk)
@@ -429,7 +439,8 @@ class BranchManagerAssignView(LoginRequiredMixin, UserPassesTestMixin, View):
 class BranchManagerDeactivateView(LoginRequiredMixin, UserPassesTestMixin, View):
     def test_func(self):
         organization = get_object_or_404(Organization, pk=self.kwargs['pk'])
-        return can_manage_organization(self.request.user, organization)
+        branch = get_object_or_404(Club, pk=self.kwargs['club_pk'], organization=organization)
+        return can_manage_branch(self.request.user, branch)
 
     def post(self, request, pk, club_pk, membership_pk):
         organization = get_object_or_404(Organization, pk=pk)

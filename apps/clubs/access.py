@@ -51,6 +51,18 @@ def teaching_clubs_for(user):
     return clubs
 
 
+def can_manage_branch(user, club):
+    """Allow organization admins and a branch's own active manager to manage its staff."""
+    if not user.is_authenticated:
+        return False
+    if user.is_super_manager or can_manage_organization(user, club.organization):
+        return True
+    return ClubMembership.objects.filter(
+        user=user, club=club, is_active=True, role='manager',
+        club__organization__is_active=True,
+    ).exists()
+
+
 def can_manage_organization(user, organization):
     if not user.is_authenticated:
         return False
