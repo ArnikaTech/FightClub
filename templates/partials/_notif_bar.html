@@ -21,7 +21,7 @@
         <div class="notif-controls-group">
             {% if platform_organizations %}
             <form method="get" action="" class="organization-filter-form">
-                {% for key, value in request.GET.items %}{% if key != 'organization_id' %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
+                {% for key, value in request.GET.items %}{% if key != 'organization_id' and key != 'shift' %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
                 <details class="organization-filter">
                     <summary class="organization-filter-trigger" aria-label="انتخاب مجموعه">
                         <i class="bi bi-buildings organization-filter-icon" aria-hidden="true"></i>

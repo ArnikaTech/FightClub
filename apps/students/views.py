@@ -661,8 +661,15 @@ class AttendanceView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
         context['shifts'] = visible_shifts_for(self.request.user).filter(is_active=True, class_group__is_active=True).select_related('class_group')
         
         shift_id = self.request.GET.get('shift')
+        shift = None
         if shift_id:
-            shift = get_object_or_404(visible_shifts_for(self.request.user), pk=shift_id)
+            # A previously selected shift may fall outside the current organization
+            # scope after changing the organization selector. Treat it as stale
+            # rather than raising a 404.
+            shift = context['shifts'].filter(pk=shift_id).first()
+            if not shift:
+                context['stale_shift_selection'] = True
+        if shift:
             context['selected_shift'] = shift
             
             # فقط هنرجویانی که قبل از تاریخ انتخاب شده ثبت‌نام کردن

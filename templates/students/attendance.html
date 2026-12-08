@@ -28,6 +28,9 @@
                 </select>
             </div>
         </form>
+        {% if stale_shift_selection %}
+        <div class="alert alert-warning" role="status">شیفت انتخاب‌شده در مجموعهٔ فعلی در دسترس نیست؛ لطفاً شیفت دیگری انتخاب کنید.</div>
+        {% endif %}
         <style>
             @media (max-width: 767px) {
                 #attendanceFilterForm { flex-direction: column; align-items: stretch !important; }
