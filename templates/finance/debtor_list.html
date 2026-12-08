@@ -13,12 +13,17 @@
             <div><h1 class="page-title">⚠️ بدهکاران</h1></div>
         </div>
         
-        <form method="get" class="date-card" style="margin-bottom:16px;">
-            <select name="month" class="input-glass" onchange="this.form.submit()" style="width:auto;">
+        <form method="get" class="date-card debtor-search-form" style="margin-bottom:16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <select name="month" class="input-glass" style="width:auto;min-width:130px;">
                 {% for m in months %}
                 <option value="{{ m }}" {% if m == selected_month %}selected{% endif %}>{{ m }}</option>
                 {% endfor %}
             </select>
+            <div style="display:flex;gap:8px;flex:1;min-width:min(100%,260px);">
+                <input type="search" name="q" value="{{ search_query }}" class="input-glass" placeholder="جستجوی نام، نام خانوادگی یا همراه" aria-label="جستجوی هنرجو">
+                <button type="submit" class="btn-add" style="white-space:nowrap;"><i class="bi bi-search"></i><span>جستجو</span></button>
+            </div>
+            {% if search_query %}<a class="btn-cancel-sm" href="?month={{ selected_month }}">پاک‌کردن</a>{% endif %}
         </form>
         
         <div class="alert-card">
@@ -63,14 +68,14 @@
                 </div>
             </div>
             {% empty %}
-            <div class="text-center py-5 text-muted" style="grid-column:1/-1;">🎉 بدهکاری برای این ماه وجود ندارد</div>
+            <div class="text-center py-5 text-muted" style="grid-column:1/-1;">{% if search_query %}هنرجوی بدهکاری با این عبارت پیدا نشد{% else %}🎉 بدهکاری برای این ماه وجود ندارد{% endif %}</div>
             {% endfor %}
         </div>
         
         {% if is_paginated %}
         <div class="animate__animated animate__fadeInUp" style="display:flex;justify-content:center;align-items:center;gap:12px;margin-top:24px;padding:12px;background:var(--card-bg);border:1px solid var(--border-glass);border-radius:14px;">
             {% if page_obj.has_previous %}
-            <a href="?page={{ page_obj.previous_page_number }}&month={{ selected_month }}" class="btn-glass" style="padding:8px 16px;text-decoration:none;border-radius:10px;">
+            <a href="?page={{ page_obj.previous_page_number }}&month={{ selected_month }}&q={{ search_query|urlencode }}" class="btn-glass" style="padding:8px 16px;text-decoration:none;border-radius:10px;">
                 <i class="bi bi-chevron-right"></i> قبلی
             </a>
             {% endif %}
@@ -80,7 +85,7 @@
             </span>
             
             {% if page_obj.has_next %}
-            <a href="?page={{ page_obj.next_page_number }}&month={{ selected_month }}" class="btn-glass" style="padding:8px 16px;text-decoration:none;border-radius:10px;">
+            <a href="?page={{ page_obj.next_page_number }}&month={{ selected_month }}&q={{ search_query|urlencode }}" class="btn-glass" style="padding:8px 16px;text-decoration:none;border-radius:10px;">
                 بعدی <i class="bi bi-chevron-left"></i>
             </a>
             {% endif %}

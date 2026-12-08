@@ -132,6 +132,30 @@ class FinanceTenantAccessTests(TestCase):
             Payment.objects.filter(student=self.student, amount=65000).count(), 1
         )
 
+    def test_debtor_list_search_filters_by_student_name_or_phone(self):
+        sport = Sport.objects.create(name='رشته جستجو')
+        class_group = ClassGroup.objects.create(
+            club=self.club_a, sport=sport, name='کلاس جستجو',
+        )
+        shift = Shift.objects.create(
+            class_group=class_group, name='شیفت جستجو', days='saturday',
+            start_time='09:00', end_time='10:00',
+        )
+        Enrollment.objects.create(
+            student=self.student, shift=shift, monthly_fee=50000,
+            enrolled_at=jdatetime.date.today(),
+        )
+        self.client.force_login(self.manager_a)
+
+        response = self.client.get(reverse('finance:debtor_list'), {
+            'month': f'{jdatetime.date.today().year}/{jdatetime.date.today().month:02d}',
+            'q': self.student.user.first_name,
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(response.context['debtors']), [self.student])
+        self.assertContains(response, self.student.user.first_name)
+
     def test_debtor_list_offers_quick_fee_registration_with_enrollment_amount(self):
         sport = Sport.objects.create(name='رشته پیگیری')
         class_group = ClassGroup.objects.create(
