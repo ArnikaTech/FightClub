@@ -16,7 +16,12 @@ from .models import User, Message
 
 
 def managed_clubs_for(user):
-    return (_managed_clubs_for(user) | teaching_clubs_for(user)).distinct()
+    # Use one filtered queryset; OR-combining querysets with mismatched
+    # distinct flags raises "Cannot combine a unique query with a non-unique query".
+    return Club.objects.filter(
+        models.Q(pk__in=_managed_clubs_for(user).values('pk'))
+        | models.Q(pk__in=teaching_clubs_for(user).values('pk'))
+    ).distinct()
 
 
 def visible_students_for(user):

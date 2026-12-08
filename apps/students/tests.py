@@ -88,6 +88,11 @@ class TenantDeleteAccessTests(TestCase):
             {self.shift_a.pk},
         )
 
+    def test_manager_can_open_absentee_followup(self):
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse("students:absentees"))
+        self.assertEqual(response.status_code, 200)
+
     def test_platform_owner_class_list_respects_selected_organization(self):
         platform_owner = User.objects.create_user(
             phone="09120000033", password="test-password", is_super_manager=True
