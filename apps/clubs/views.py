@@ -295,6 +295,10 @@ class AccessManagementView(LoginRequiredMixin, UserPassesTestMixin, TemplateView
         context['selected_access_organization'] = selected_organization
         context['is_platform_owner'] = user.is_super_manager
         context['can_assign_organization_manager'] = user.is_super_manager
+        context['can_view_organization_managers'] = bool(
+            selected_organization
+            and (user.is_super_manager or can_manage_organization(user, selected_organization))
+        )
         context['can_manage_branch_staff'] = selected_organization is not None
         if selected_organization:
             context['organization_manager_candidates'] = organization_manager_candidates_for(
@@ -419,19 +423,61 @@ class BranchManagerAssignView(LoginRequiredMixin, UserPassesTestMixin, View):
         branch = get_object_or_404(Club, pk=self.kwargs['club_pk'], organization=organization)
         return can_manage_branch(self.request.user, branch)
 
+    @transaction.atomic
     def post(self, request, pk, club_pk):
         organization = get_object_or_404(Organization, pk=pk)
         club = get_object_or_404(Club, pk=club_pk, organization=organization, is_active=True)
-        user = get_object_or_404(
-            branch_manager_candidates_for(
-                organization, include_all_users=request.user.is_super_manager
-            ),
-            pk=request.POST.get('user_id'),
-        )
-        ClubMembership.objects.update_or_create(
-            user=user, club=club,
-            defaults={'role': 'manager', 'is_active': True},
-        )
+        user_id = request.POST.get('user_id')
+        created_user = False
+
+        if user_id:
+            user = get_object_or_404(
+                branch_manager_candidates_for(
+                    organization, include_all_users=request.user.is_super_manager
+                ),
+                pk=user_id,
+            )
+        else:
+            phone = request.POST.get('phone', '').strip()
+            if len(phone) != 11 or not phone.isdigit():
+                messages.error(request, 'شماره همراه باید ۱۱ رقم و با ارقام انگلیسی باشد.')
+                return access_management_redirect(organization)
+            user = User.objects.filter(phone=phone).first()
+            created_user = user is None
+            if created_user:
+                first_name = request.POST.get('first_name', '').strip()
+                last_name = request.POST.get('last_name', '').strip()
+                password = request.POST.get('password', '')
+                if not first_name or not last_name or not password:
+                    messages.error(request, 'برای ثبت‌نام مدیر شعبه، نام، نام خانوادگی و گذرواژه الزامی است.')
+                    return access_management_redirect(organization)
+                try:
+                    validate_password(password)
+                except ValidationError as error:
+                    messages.error(request, ' '.join(error.messages))
+                    return access_management_redirect(organization)
+                user = User.objects.create_user(
+                    phone=phone, password=password, first_name=first_name,
+                    last_name=last_name, is_club_manager=True,
+                )
+            elif not user.is_active:
+                messages.error(request, 'این حساب غیرفعال است؛ ابتدا آن را فعال کنید.')
+                return access_management_redirect(organization)
+            elif user.is_super_manager:
+                messages.error(request, 'حساب مدیر کل را نمی‌توان به نقش مدیر شعبه تبدیل کرد.')
+                return access_management_redirect(organization)
+
+        if user.is_super_manager:
+            messages.error(request, 'حساب مدیر کل را نمی‌توان به نقش مدیر شعبه تبدیل کرد.')
+            return access_management_redirect(organization)
+        with transaction.atomic():
+            ClubMembership.objects.update_or_create(
+                user=user, club=club,
+                defaults={'role': 'manager', 'is_active': True},
+            )
+            if not user.is_club_manager:
+                user.is_club_manager = True
+                user.save(update_fields=['is_club_manager'])
         messages.success(request, f'مدیر شعبهٔ «{club.name}» برای «{user.get_full_name()}» ثبت شد.')
         return access_management_redirect(organization)
 

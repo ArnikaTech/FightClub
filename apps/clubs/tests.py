@@ -336,6 +336,32 @@ class OrganizationMembershipTests(TestCase):
             )
         self.assertNotIn(branch_b.pk, set(finance_managed_clubs_for(self.user).values_list("pk", flat=True)))
 
+    def test_organization_manager_can_register_branch_manager_when_candidate_list_is_empty(self):
+        OrganizationMembership.objects.create(
+            user=self.user, organization=self.organization_a, role="manager",
+        )
+        province = Province.objects.create(name="استان ثبت مدیر")
+        city = City.objects.create(name="شهر ثبت مدیر", province=province)
+        branch = Club.objects.create(
+            organization=self.organization_a, name="شعبه بدون مدیر", province=province, city=city,
+        )
+        self.client.force_login(self.user)
+
+        page = self.client.get(reverse("clubs:access_management"), {"scope_org": self.organization_a.pk})
+        self.assertContains(page, "شعبه بدون مدیر")
+        self.assertContains(page, "ثبت‌نام یا اتصال مدیر با شماره همراه")
+
+        response = self.client.post(
+            reverse("clubs:branch_manager_add", args=[self.organization_a.pk, branch.pk]),
+            {
+                "phone": "09120000098", "first_name": "مدیر", "last_name": "شعبه",
+                "password": "Safe-Manager-Password-2026!",
+            },
+        )
+        self.assertRedirects(response, f"{reverse('clubs:access_management')}?scope_org={self.organization_a.pk}")
+        manager = User.objects.get(phone="09120000098")
+        self.assertTrue(ClubMembership.objects.filter(user=manager, club=branch, role="manager", is_active=True).exists())
+
     def test_branch_manager_sees_organization_card_and_can_assign_manager_to_own_branch(self):
         province = Province.objects.create(name="استان شعبه مدیر")
         city = City.objects.create(name="شهر شعبه مدیر", province=province)
