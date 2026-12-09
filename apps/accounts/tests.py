@@ -36,6 +36,33 @@ class LoginRateLimitTests(TestCase):
         })
         self.assertRedirects(response, reverse('accounts:dashboard'), fetch_redirect_response=False)
 
+    def test_student_account_requires_national_code_for_login(self):
+        province = Province.objects.create(name='استان ورود')
+        city = City.objects.create(name='شهر ورود', province=province)
+        organization = Organization.objects.create(name='مجموعه ورود', slug='login-students')
+        club = Club.objects.create(
+            organization=organization, name='شعبه ورود', province=province, city=city,
+        )
+        student_user = User.objects.create_user(
+            phone='09121112222', password='Strong-pass-123', national_code='0123456789',
+            first_name='هنرجو', last_name='آزمایش',
+        )
+        Student.objects.create(user=student_user, club=club, student_code='LOGIN-001')
+
+        phone_response = self.client.post(self.login_url, {
+            'username': student_user.phone, 'password': 'Strong-pass-123',
+        })
+        self.assertEqual(phone_response.status_code, 200)
+        self.assertFalse(self.client.session.get('_auth_user_id'))
+
+        national_code_response = self.client.post(self.login_url, {
+            'username': student_user.national_code, 'password': 'Strong-pass-123',
+        })
+        self.assertRedirects(
+            national_code_response, reverse('accounts:dashboard'), fetch_redirect_response=False,
+        )
+        self.assertEqual(str(self.client.session['_auth_user_id']), str(student_user.pk))
+
     def test_lockout_uses_branded_page_and_retry_after_header(self):
         from apps.accounts.views import login_lockout_response
 

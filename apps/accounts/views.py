@@ -85,15 +85,22 @@ class LoginView(View):
     
     def post(self, request):
         identifier = request.POST.get('username', '').strip()
+        identifier = identifier.translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789'))
         password = request.POST.get('password')
-        # Normalize national-code logins to the account's phone before calling
-        # authenticate, so Axes sees one stable username per account and a
-        # successful national-code login is not counted as a failed attempt.
+        # National-code login is the only allowed login identifier for a
+        # student-only account. Staff accounts continue using their phone.
         try:
             account = User.objects.only('phone').get(national_code=identifier)
             auth_identifier = account.phone
         except User.DoesNotExist:
             auth_identifier = identifier
+            account = User.objects.filter(phone=identifier).first()
+            if account and hasattr(account, 'student_profile') and not (
+                account.is_super_manager or account.is_club_manager or account.is_instructor
+            ):
+                # Authenticate a deliberately unmatched username so failed
+                # student phone logins still count toward Axes rate limits.
+                auth_identifier = f'blocked-student-phone:{identifier}'
 
         credentials = {'username': auth_identifier}
         # Check the lockout state at the view boundary as well as in the
@@ -107,7 +114,7 @@ class LoginView(View):
             login(request, user)
             return redirect('accounts:dashboard')
         
-        messages.error(request, 'کد ملی یا گذرواژه اشتباه است!')
+        messages.error(request, 'شناسهٔ ورود یا گذرواژه اشتباه است.')
         return render(request, 'accounts/login.html')
 
 
