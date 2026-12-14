@@ -648,6 +648,9 @@ class FeeAddView(LoginRequiredMixin, UserPassesTestMixin, View):
         messages.success(request, f'شهریه {month} ثبت شد')
         if request.POST.get('return_to') == 'debtor_list':
             params = {'month': request.POST.get('return_month') or month}
+            return_branch = request.POST.get('return_branch', '').strip()
+            if return_branch.isdigit():
+                params['branch'] = return_branch
             search_query = request.POST.get('return_q', '').strip()
             if search_query:
                 params['q'] = search_query
@@ -718,12 +721,32 @@ class DebtorListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         self.search_query = self.request.GET.get('q', '').strip()
         normalized_query = self.search_query.translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789'))
 
-        # 2. پیدا کردن هنرجویان فعالی که برای این ماه پول ندادن
+        self.available_clubs = managed_clubs_for(self.request.user).filter(is_active=True)
+        active_organization_id = getattr(self.request, 'active_organization_id', None)
+        if active_organization_id:
+            self.available_clubs = self.available_clubs.filter(organization_id=active_organization_id)
+        self.available_clubs = self.available_clubs.select_related('organization').order_by('name')
+        requested_club = self.request.GET.get('branch', '').strip()
+        requested_club = requested_club.translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789'))
+        self.selected_club = (
+            self.available_clubs.filter(pk=requested_club).first()
+            if requested_club.isdigit() else None
+        )
+        self.invalid_club_filter = bool(requested_club and not self.selected_club)
+
+        # 2. پیدا کردن هنرجویان فعال بدهکار در شعبه‌های مجاز
         active_students = managed_students_for(self.request.user).filter(
             is_active=True,
             enrollments__is_active=True,
-            enrollments__shift__class_group__club__in=managed_clubs_for(self.request.user),
+            enrollments__shift__class_group__club__in=self.available_clubs,
         ).distinct()
+        if self.selected_club:
+            active_students = active_students.filter(
+                enrollments__shift__class_group__club=self.selected_club,
+                enrollments__is_active=True,
+            ).distinct()
+        if self.invalid_club_filter:
+            active_students = active_students.none()
         # Match each word independently so full names work in either order;
         # normalize Persian/Arabic digits so phone searches work on mobile keyboards.
         for term in normalized_query.split():
@@ -755,12 +778,17 @@ class DebtorListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         context = super().get_context_data(**kwargs)
         context['selected_month'] = self.selected_month
         context['search_query'] = self.search_query
+        context['available_clubs'] = self.available_clubs
+        context['selected_club'] = self.selected_club
+        context['invalid_club_filter'] = self.invalid_club_filter
         context['months'] = self.get_last_12_months()
         
         context['total_debtors'] = self.object_list.count() if self.object_list else 0
         page_students = list(context['debtors'])
         student_ids = [student.pk for student in page_students]
-        clubs = managed_clubs_for(self.request.user)
+        clubs = self.available_clubs
+        if self.selected_club:
+            clubs = clubs.filter(pk=self.selected_club.pk)
         enrollments = Enrollment.objects.filter(
             student_id__in=student_ids,
             is_active=True,

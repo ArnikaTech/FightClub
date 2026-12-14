@@ -103,6 +103,49 @@ class FinanceTenantAccessTests(TestCase):
         ClubMembership.objects.create(user=user, club=self.club_a, role='manager')
         return user
 
+    def test_debtor_branch_filter_shows_only_selected_authorized_branch(self):
+        second_branch = Club.objects.create(
+            organization=self.organization_a, name='شعبه دوم الف',
+            province=self.club_a.province, city=self.club_a.city,
+        )
+        student_user = User.objects.create_user(
+            phone='09120000055', password='test-password',
+            first_name='هنرجوی', last_name='شعبه دوم',
+        )
+        second_student = Student.objects.create(
+            user=student_user, club=second_branch, student_code='TEST-055',
+        )
+        sport = Sport.objects.create(name='رشته فیلتر شعبه')
+        first_group = ClassGroup.objects.create(club=self.club_a, sport=sport, name='کلاس اول')
+        second_group = ClassGroup.objects.create(club=second_branch, sport=sport, name='کلاس دوم')
+        first_shift = Shift.objects.create(
+            class_group=first_group, name='شیفت اول', days='saturday',
+            start_time='09:00', end_time='10:00',
+        )
+        second_shift = Shift.objects.create(
+            class_group=second_group, name='شیفت دوم', days='saturday',
+            start_time='10:00', end_time='11:00',
+        )
+        Enrollment.objects.create(student=self.student, shift=first_shift, monthly_fee=300000)
+        Enrollment.objects.create(student=second_student, shift=second_shift, monthly_fee=400000)
+        branch_manager = self.create_branch_manager()
+        ClubMembership.objects.create(user=branch_manager, club=second_branch, role='manager')
+        self.client.force_login(branch_manager)
+        month = f'{jdatetime.date.today().year}/{jdatetime.date.today().month:02d}'
+
+        response = self.client.get(
+            reverse('finance:debtor_list'), {'month': month, 'branch': second_branch.pk}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([student.pk for student in response.context['debtors']], [second_student.pk])
+        self.assertEqual(response.context['selected_club'], second_branch)
+
+        forbidden = self.client.get(
+            reverse('finance:debtor_list'), {'month': month, 'branch': self.club_b.pk}
+        )
+        self.assertEqual(list(forbidden.context['debtors']), [])
+        self.assertTrue(forbidden.context['invalid_club_filter'])
+
     def test_debtor_search_matches_full_name_and_persian_phone_digits(self):
         sport = Sport.objects.create(name='رشته جستجو')
         class_group = ClassGroup.objects.create(
@@ -205,6 +248,7 @@ class FinanceTenantAccessTests(TestCase):
                 'return_to': 'debtor_list',
                 'return_month': month,
                 'return_q': 'هنرجوی الف',
+                'return_branch': str(self.club_a.pk),
             },
         )
 
@@ -213,6 +257,7 @@ class FinanceTenantAccessTests(TestCase):
         query = parse_qs(urlparse(response.url).query)
         self.assertEqual(query['month'], [month])
         self.assertEqual(query['q'], ['هنرجوی الف'])
+        self.assertEqual(query['branch'], [str(self.club_a.pk)])
 
     def test_branch_manager_cannot_edit_or_delete_fee_records(self):
         branch_manager = self.create_branch_manager()
