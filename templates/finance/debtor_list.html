@@ -5,7 +5,7 @@
 {% block title %}بدهکاران | {{ site_settings.gym_name }}{% endblock %}
 {% block extra_css %}
 <style>
-    .debtor-search-form { display:grid; grid-template-columns:minmax(140px,170px) minmax(180px,240px) minmax(0,1fr); align-items:center; gap:10px; }
+    .debtor-search-form { display:grid; grid-template-columns:minmax(120px,155px) minmax(160px,220px) minmax(160px,220px) minmax(0,1fr); align-items:center; gap:10px; }
     .debtor-search-form .debtor-month,
     .debtor-search-input { width:100%; min-width:0; height:46px; box-sizing:border-box; border-radius:12px; }
     .debtor-search-controls { min-width:0; display:flex; align-items:center; gap:8px; }
@@ -41,19 +41,30 @@
                 <option value="{{ m }}" {% if m == selected_month %}selected{% endif %}>{{ m }}</option>
                 {% endfor %}
             </select>
-            <select name="branch" class="input-glass debtor-month" aria-label="فیلتر شعبه" onchange="this.form.submit()">
+            <select name="branch" class="input-glass debtor-month" aria-label="فیلتر شعبه" onchange="this.form.elements['shift'].value=''; this.form.submit()">
                 <option value="">همهٔ شعبه‌های مجاز</option>
                 {% for club in available_clubs %}
                 <option value="{{ club.pk }}" {% if selected_club.pk == club.pk %}selected{% endif %}>{{ club.name }} — {{ club.organization.name }}</option>
                 {% endfor %}
             </select>
+            <select name="shift" class="input-glass debtor-month" aria-label="فیلتر شیفت" onchange="this.form.submit()" {% if not selected_club %}disabled{% endif %}>
+                {% if selected_club %}
+                <option value="">همهٔ شیفت‌های این شعبه</option>
+                {% for shift in available_shifts %}
+                <option value="{{ shift.pk }}" {% if selected_shift.pk == shift.pk %}selected{% endif %}>{{ shift.name }} — {{ shift.class_group.name }}</option>
+                {% endfor %}
+                {% else %}
+                <option value="">ابتدا شعبه را انتخاب کنید</option>
+                {% endif %}
+            </select>
             <div class="debtor-search-controls">
                 <input type="search" name="q" value="{{ search_query }}" class="input-glass debtor-search-input" placeholder="جستجوی نام، نام خانوادگی یا همراه" aria-label="جستجوی هنرجو">
                 <button type="submit" class="btn-add debtor-search-submit" aria-label="جستجو" title="جستجو"><i class="bi bi-search" aria-hidden="true"></i><span class="visually-hidden">جستجو</span></button>
-                {% if search_query %}<a class="debtor-search-clear" href="?month={{ selected_month }}{% if selected_club %}&branch={{ selected_club.pk }}{% endif %}" aria-label="پاک کردن جستجو" title="پاک کردن جستجو"><i class="bi bi-x-lg" aria-hidden="true"></i></a>{% endif %}
+                {% if search_query %}<a class="debtor-search-clear" href="?month={{ selected_month }}{% if selected_club %}&branch={{ selected_club.pk }}{% endif %}{% if selected_shift %}&shift={{ selected_shift.pk }}{% endif %}" aria-label="پاک کردن جستجو" title="پاک کردن جستجو"><i class="bi bi-x-lg" aria-hidden="true"></i></a>{% endif %}
             </div>
         </form>
         {% if invalid_club_filter %}<div class="alert-card" role="status">این شعبه در محدودهٔ دسترسی شما نیست یا دیگر فعال نیست؛ نتیجه‌ای برای این فیلتر نمایش داده نمی‌شود.</div>{% endif %}
+        {% if invalid_shift_filter %}<div class="alert-card" role="status">این شیفت متعلق به شعبهٔ انتخاب‌شده نیست یا در دسترس شما نیست؛ نتیجه‌ای برای این فیلتر نمایش داده نمی‌شود.</div>{% endif %}
         
         <div class="alert-card">
             <div class="alert-icon"><i class="bi bi-exclamation-triangle-fill"></i></div>
@@ -104,7 +115,7 @@
         {% if is_paginated %}
         <div class="animate__animated animate__fadeInUp" style="display:flex;justify-content:center;align-items:center;gap:12px;margin-top:24px;padding:12px;background:var(--card-bg);border:1px solid var(--border-glass);border-radius:14px;">
             {% if page_obj.has_previous %}
-            <a href="?page={{ page_obj.previous_page_number }}&month={{ selected_month }}&q={{ search_query|urlencode }}{% if selected_club %}&branch={{ selected_club.pk }}{% endif %}" class="btn-glass" style="padding:8px 16px;text-decoration:none;border-radius:10px;">
+            <a href="?page={{ page_obj.previous_page_number }}&month={{ selected_month }}&q={{ search_query|urlencode }}{% if selected_club %}&branch={{ selected_club.pk }}{% endif %}{% if selected_shift %}&shift={{ selected_shift.pk }}{% endif %}" class="btn-glass" style="padding:8px 16px;text-decoration:none;border-radius:10px;">
                 <i class="bi bi-chevron-right"></i> قبلی
             </a>
             {% endif %}
@@ -114,7 +125,7 @@
             </span>
             
             {% if page_obj.has_next %}
-            <a href="?page={{ page_obj.next_page_number }}&month={{ selected_month }}&q={{ search_query|urlencode }}{% if selected_club %}&branch={{ selected_club.pk }}{% endif %}" class="btn-glass" style="padding:8px 16px;text-decoration:none;border-radius:10px;">
+            <a href="?page={{ page_obj.next_page_number }}&month={{ selected_month }}&q={{ search_query|urlencode }}{% if selected_club %}&branch={{ selected_club.pk }}{% endif %}{% if selected_shift %}&shift={{ selected_shift.pk }}{% endif %}" class="btn-glass" style="padding:8px 16px;text-decoration:none;border-radius:10px;">
                 بعدی <i class="bi bi-chevron-left"></i>
             </a>
             {% endif %}
@@ -138,6 +149,7 @@
             <input type="hidden" name="return_month" value="{{ selected_month }}">
             <input type="hidden" name="return_q" value="{{ search_query }}">
             <input type="hidden" name="return_branch" value="{{ selected_club.pk|default:'' }}">
+            <input type="hidden" name="return_shift" value="{{ selected_shift.pk|default:'' }}">
             <div class="modal-form-group"><label class="form-label-sm" for="quickFeeMonth">ماه</label><input id="quickFeeMonth" type="text" name="month" class="input-glass" required readonly></div>
             <div class="modal-form-group"><label class="form-label-sm" for="quickFeeAmount">مبلغ پرداخت‌شده (تومان) *</label><input id="quickFeeAmount" type="number" name="amount" min="1" step="1" class="input-glass" required></div>
             <div class="modal-form-group"><label class="form-label-sm" for="quickFeePaidAt">تاریخ پرداخت</label><input id="quickFeePaidAt" type="text" name="paid_at" class="input-glass" placeholder="مثال: ۱۴۰۵/۰۲/۱۲"></div>

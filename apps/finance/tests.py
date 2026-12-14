@@ -140,6 +140,23 @@ class FinanceTenantAccessTests(TestCase):
         self.assertEqual([student.pk for student in response.context['debtors']], [second_student.pk])
         self.assertEqual(response.context['selected_club'], second_branch)
 
+        shift_filtered = self.client.get(
+            reverse('finance:debtor_list'),
+            {'month': month, 'branch': second_branch.pk, 'shift': second_shift.pk},
+        )
+        self.assertEqual(
+            [student.pk for student in shift_filtered.context['debtors']],
+            [second_student.pk],
+        )
+        self.assertEqual(shift_filtered.context['selected_shift'], second_shift)
+
+        mismatched_shift = self.client.get(
+            reverse('finance:debtor_list'),
+            {'month': month, 'branch': second_branch.pk, 'shift': first_shift.pk},
+        )
+        self.assertEqual(list(mismatched_shift.context['debtors']), [])
+        self.assertTrue(mismatched_shift.context['invalid_shift_filter'])
+
         forbidden = self.client.get(
             reverse('finance:debtor_list'), {'month': month, 'branch': self.club_b.pk}
         )
@@ -249,6 +266,7 @@ class FinanceTenantAccessTests(TestCase):
                 'return_month': month,
                 'return_q': 'هنرجوی الف',
                 'return_branch': str(self.club_a.pk),
+                'return_shift': '123',
             },
         )
 
@@ -258,6 +276,7 @@ class FinanceTenantAccessTests(TestCase):
         self.assertEqual(query['month'], [month])
         self.assertEqual(query['q'], ['هنرجوی الف'])
         self.assertEqual(query['branch'], [str(self.club_a.pk)])
+        self.assertEqual(query['shift'], ['123'])
 
     def test_branch_manager_cannot_edit_or_delete_fee_records(self):
         branch_manager = self.create_branch_manager()

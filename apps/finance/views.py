@@ -12,7 +12,7 @@ from django.db.models import F, Q, Sum
 
 import jdatetime
 from .models import Payment, Expense, FeeDue
-from apps.students.models import Student, Enrollment
+from apps.students.models import Student, Enrollment, Shift
 from apps.clubs.models import Club, OrganizationMembership
 from apps.clubs.access import managed_clubs_for
 from apps.finance.models import Payment
@@ -651,6 +651,9 @@ class FeeAddView(LoginRequiredMixin, UserPassesTestMixin, View):
             return_branch = request.POST.get('return_branch', '').strip()
             if return_branch.isdigit():
                 params['branch'] = return_branch
+                return_shift = request.POST.get('return_shift', '').strip()
+                if return_shift.isdigit():
+                    params['shift'] = return_shift
             search_query = request.POST.get('return_q', '').strip()
             if search_query:
                 params['q'] = search_query
@@ -734,7 +737,22 @@ class DebtorListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         )
         self.invalid_club_filter = bool(requested_club and not self.selected_club)
 
-        # 2. پیدا کردن هنرجویان فعال بدهکار در شعبه‌های مجاز
+        self.available_shifts = Shift.objects.none()
+        if self.selected_club:
+            self.available_shifts = Shift.objects.filter(
+                class_group__club=self.selected_club,
+                class_group__is_active=True,
+                is_active=True,
+            ).select_related('class_group').order_by('start_time', 'name')
+        requested_shift = self.request.GET.get('shift', '').strip()
+        requested_shift = requested_shift.translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789'))
+        self.selected_shift = (
+            self.available_shifts.filter(pk=requested_shift).first()
+            if requested_shift.isdigit() else None
+        )
+        self.invalid_shift_filter = bool(requested_shift and not self.selected_shift)
+
+        # 2. پیدا کردن هنرجویان فعال بدهکار در شعبه و شیفت مجاز
         active_students = managed_students_for(self.request.user).filter(
             is_active=True,
             enrollments__is_active=True,
@@ -745,7 +763,12 @@ class DebtorListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
                 enrollments__shift__class_group__club=self.selected_club,
                 enrollments__is_active=True,
             ).distinct()
-        if self.invalid_club_filter:
+        if self.selected_shift:
+            active_students = active_students.filter(
+                enrollments__shift=self.selected_shift,
+                enrollments__is_active=True,
+            ).distinct()
+        if self.invalid_club_filter or self.invalid_shift_filter:
             active_students = active_students.none()
         # Match each word independently so full names work in either order;
         # normalize Persian/Arabic digits so phone searches work on mobile keyboards.
@@ -781,6 +804,9 @@ class DebtorListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         context['available_clubs'] = self.available_clubs
         context['selected_club'] = self.selected_club
         context['invalid_club_filter'] = self.invalid_club_filter
+        context['available_shifts'] = self.available_shifts
+        context['selected_shift'] = self.selected_shift
+        context['invalid_shift_filter'] = self.invalid_shift_filter
         context['months'] = self.get_last_12_months()
         
         context['total_debtors'] = self.object_list.count() if self.object_list else 0
@@ -794,7 +820,10 @@ class DebtorListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
             is_active=True,
             student__is_active=True,
             shift__class_group__club__in=clubs,
-        ).values_list('student_id', 'enrolled_at', 'monthly_fee')
+        )
+        if self.selected_shift:
+            enrollments = enrollments.filter(shift=self.selected_shift)
+        enrollments = enrollments.values_list('student_id', 'enrolled_at', 'monthly_fee')
 
         first_month_index = {}
         monthly_fee_totals = {}
